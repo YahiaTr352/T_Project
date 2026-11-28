@@ -139,6 +139,7 @@ export function getInvitationLoadingFill(palette: InvitationPalette): string {
 }
 
 export const INVITATION_IMAGES = {
+  creativeSpaceBanner: require('@/assets/images/invitations/creative-space-banner.jpg') as ImageSourcePropType,
   event_invitation: require('@/assets/images/invitations/event-invitation.jpg') as ImageSourcePropType,
   wedding: require('@/assets/images/invitations/wedding.jpg') as ImageSourcePropType,
   reminder: require('@/assets/images/invitations/reminder.jpg') as ImageSourcePropType,

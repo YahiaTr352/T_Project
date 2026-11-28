@@ -188,7 +188,7 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
       <InvitationHeroBanner
         title="مساحة إبداع"
         subtitle="قدّم تصميمك ليُعتمد في قوالب العائلة"
-        image={INVITATION_IMAGES.greeting}
+        image={INVITATION_IMAGES.creativeSpaceBanner}
         palette={palette}
         style={{ marginBottom: 4 }}
       />

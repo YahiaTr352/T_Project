@@ -64,7 +64,7 @@ export function InvitationHeroBanner({
 }: HeroBannerProps) {
   return (
     <View style={[styles.heroWrap, cardShadowStyle(palette), { borderColor: palette.border }, style]}>
-      <Image source={image} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <Image source={image} style={[StyleSheet.absoluteFill, styles.heroImage]} resizeMode="cover" />
       <LinearGradient
         colors={palette.heroGradient}
         start={{ x: 1, y: 0.5 }}
@@ -166,6 +166,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     marginBottom: 14,
+  },
+  heroImage: {
+    width: '100%',
+    height: '100%',
   },
   heroOverlay: {
     flex: 1,
