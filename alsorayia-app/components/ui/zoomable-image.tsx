@@ -249,7 +249,8 @@ export async function downloadImage(uri: string): Promise<{ ok: boolean; message
 export function useZoomPan(
   viewW: number,
   viewH: number,
-  onZoomChange?: (scale: number) => void
+  onZoomChange?: (scale: number) => void,
+  trackTouchChanges = false,
 ) {
   const [scale, setScaleState] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -260,6 +261,8 @@ export function useZoomPan(
     startScale: 1,
     baseX: 0,
     baseY: 0,
+    touchX: 0,
+    touchY: 0,
   });
   const liveRef = useRef({ scale: 1, x: 0, y: 0 });
   useEffect(() => {
@@ -271,11 +274,12 @@ export function useZoomPan(
       const s = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, nextScale));
       const nx = s <= 1 ? 0 : clampOffset(x, viewW, s);
       const ny = s <= 1 ? 0 : clampOffset(y, viewH, s);
+      if (trackTouchChanges) liveRef.current = { scale: s, x: nx, y: ny };
       setScaleState(s);
       setOffset({ x: nx, y: ny });
       onZoomChange?.(s);
     },
-    [onZoomChange, viewW, viewH]
+    [onZoomChange, trackTouchChanges, viewW, viewH]
   );
 
   const applyScale = useCallback(
@@ -299,11 +303,25 @@ export function useZoomPan(
     lastTapRef.current = now;
   }, [toggleZoom]);
 
+  const beginGesture = useCallback((touches: Array<{ pageX: number; pageY: number }>) => {
+    gestureRef.current = {
+      mode: touches.length >= 2 ? 'pinch' : touches.length === 1 ? 'pan' : 'none',
+      startDist: touches.length >= 2 ? Math.max(1, touchDistance(touches)) : 0,
+      startScale: liveRef.current.scale,
+      baseX: liveRef.current.x,
+      baseY: liveRef.current.y,
+      touchX: touches[0]?.pageX ?? 0,
+      touchY: touches[0]?.pageY ?? 0,
+    };
+  }, []);
+
   const panResponder = useMemo(
     () =>
       // eslint-disable-next-line react-hooks/refs -- callbacks تقرأ الـ refs فقط أثناء الإيماءات وليس أثناء الـ render
       PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
+        onStartShouldSetPanResponder: (e) => trackTouchChanges && e.nativeEvent.touches.length >= 2,
+        onStartShouldSetPanResponderCapture: (e) => trackTouchChanges && e.nativeEvent.touches.length >= 2,
+        onMoveShouldSetPanResponderCapture: (e) => trackTouchChanges && e.nativeEvent.touches.length >= 2,
         onMoveShouldSetPanResponder: (e, g) => {
           const touches = (e.nativeEvent as any).touches as
             | Array<{ pageX: number; pageY: number }>
@@ -314,32 +332,33 @@ export function useZoomPan(
           );
         },
         onPanResponderGrant: (e) => {
-          const touches = (e.nativeEvent as any).touches as
-            | Array<{ pageX: number; pageY: number }>
-            | undefined;
-          if (touches && touches.length >= 2) {
-            gestureRef.current = {
-              mode: 'pinch',
-              startDist: Math.max(1, touchDistance(touches)),
-              startScale: liveRef.current.scale,
-              baseX: liveRef.current.x,
-              baseY: liveRef.current.y,
-            };
-          } else {
-            gestureRef.current = {
-              mode: 'pan',
-              startDist: 0,
-              startScale: liveRef.current.scale,
-              baseX: liveRef.current.x,
-              baseY: liveRef.current.y,
-            };
+          beginGesture(e.nativeEvent.touches);
+        },
+        onPanResponderStart: (e) => {
+          if (trackTouchChanges) {
+            lastTapRef.current = 0;
+            beginGesture(e.nativeEvent.touches);
           }
+        },
+        onPanResponderEnd: (e) => {
+          if (trackTouchChanges) beginGesture(e.nativeEvent.touches);
         },
         onPanResponderMove: (e, g) => {
           const st = gestureRef.current;
           const touches = (e.nativeEvent as any).touches as
             | Array<{ pageX: number; pageY: number }>
             | undefined;
+          if (trackTouchChanges && touches) {
+            const nextMode = touches.length >= 2 ? 'pinch' : touches.length === 1 ? 'pan' : 'none';
+            if (st.mode !== nextMode) {
+              beginGesture(touches);
+              return;
+            }
+            if (nextMode === 'pan') {
+              commit(liveRef.current.scale, st.baseX + touches[0].pageX - st.touchX, st.baseY + touches[0].pageY - st.touchY);
+              return;
+            }
+          }
           if (st.mode === 'pinch' && touches && touches.length >= 2) {
             const d = Math.max(1, touchDistance(touches));
             commit((st.startScale * d) / st.startDist, st.baseX, st.baseY);
@@ -362,7 +381,7 @@ export function useZoomPan(
           return liveRef.current.scale <= 1;
         },
       }),
-    [commit]
+    [beginGesture, commit, trackTouchChanges]
   );
 
   return { scale, tx: offset.x, ty: offset.y, applyScale, resetZoom, toggleZoom, handleTap, panHandlers: panResponder.panHandlers };
@@ -388,7 +407,8 @@ function ViewerPhoto({
   const { scale, tx, ty, applyScale, resetZoom, handleTap, panHandlers } = useZoomPan(
     width,
     height,
-    onZoomChange
+    onZoomChange,
+    !showZoomControls,
   );
 
   useEffect(() => {
