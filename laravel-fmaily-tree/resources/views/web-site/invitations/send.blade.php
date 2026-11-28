@@ -34,39 +34,31 @@
     }
     .inv-type-pills {
         display: flex;
-        flex-wrap: nowrap;
-        gap: 0.3125rem;
-        overflow-x: auto;
-        scrollbar-width: thin;
-        padding: 2px;
+        flex-wrap: wrap;
+        gap: 0.5rem;
     }
     .inv-type-pill {
         position: relative;
-        flex: 0 0 auto;
         display: inline-flex;
         align-items: center;
-        gap: 0.3rem;
-        min-height: 2.125rem;
-        padding: 0.25rem 0.55rem;
+        gap: 0.5rem;
+        padding: 0.5rem 0.875rem;
         overflow: hidden;
-        white-space: nowrap;
-        border: 1px solid var(--inv-border);
         border-radius: 999px;
-        background: var(--inv-surface);
-        color: var(--inv-text-secondary);
         font-size: 0.75rem;
+        line-height: 1rem;
         font-weight: 700;
         cursor: pointer;
-        transition: background-color 160ms ease, border-color 160ms ease;
+        transition: opacity 160ms ease, background-color 160ms ease, border-color 160ms ease;
     }
     .inv-type-pill:hover {
-        border-color: var(--inv-border-strong);
+        opacity: 0.9;
     }
     .inv-type-pill:focus-visible {
         outline: 2px solid var(--inv-primary);
     }
     .inv-type-pill.is-active {
-        border-color: var(--inv-border-strong);
+        border-color: var(--inv-primary);
         background: var(--inv-pill-bg);
         color: var(--inv-pill-text);
     }
@@ -186,8 +178,8 @@
                             @php $dotColor = $pillDots[$tpl['key']] ?? '#19844a'; @endphp
                             <button type="button" data-tpl-card="{{ $tpl['key'] }}"
                                 aria-pressed="{{ old('template_key') === $tpl['key'] ? 'true' : 'false' }}"
-                                class="inv-type-pill {{ old('template_key') === $tpl['key'] ? 'is-active' : '' }}">
-                                <span aria-hidden="true" class="size-1.5 rounded-full shrink-0" style="background: {{ $dotColor }}"></span>
+                                class="inv-type-pill inv-card {{ old('template_key') === $tpl['key'] ? 'is-active' : '' }}">
+                                <span aria-hidden="true" class="w-2 h-2 rounded-full shrink-0" style="background: {{ $dotColor }}"></span>
                                 <span>{{ $tpl['name'] }}</span>
                             </button>
                         @endforeach

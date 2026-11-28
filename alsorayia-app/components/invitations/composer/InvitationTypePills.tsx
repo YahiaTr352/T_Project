@@ -1,9 +1,10 @@
-import { getTemplateVisualMeta, type InvitationPalette } from '@/components/invitations/invitationTheme';
+import { cardShadowStyle, getTemplateVisualMeta, type InvitationPalette } from '@/components/invitations/invitationTheme';
+import { ThemedText } from '@/components/themed-text';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { InvitationTemplate } from '@/lib/api/invitations';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -13,8 +14,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { composerStyles } from './composerStyles';
 
-const PILL_HEIGHT = 34;
-const PLACEHOLDER_WIDTHS = [63, 68, 83, 67];
+const PILL_RADIUS = 18;
+const PLACEHOLDER_WIDTHS = [78, 84, 98, 82];
 
 function SelectionShimmer({ isDark }: { isDark: boolean }) {
   const progress = useSharedValue(0);
@@ -27,15 +28,17 @@ function SelectionShimmer({ isDark }: { isDark: boolean }) {
   }));
 
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, animatedStyle]}>
-      <LinearGradient
-        colors={['transparent', isDark ? 'rgba(167,243,208,0.08)' : 'rgba(255,255,255,0.24)', 'transparent']}
-        locations={[0.32, 0.5, 0.68]}
-        start={{ x: 0, y: 0.65 }}
-        end={{ x: 1, y: 0.35 }}
-        style={StyleSheet.absoluteFill}
-      />
-    </Animated.View>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.shimmerClip]}>
+      <Animated.View style={[StyleSheet.absoluteFill, animatedStyle]}>
+        <LinearGradient
+          colors={['transparent', isDark ? 'rgba(167,243,208,0.08)' : 'rgba(255,255,255,0.24)', 'transparent']}
+          locations={[0.32, 0.5, 0.68]}
+          start={{ x: 0, y: 0.65 }}
+          end={{ x: 1, y: 0.35 }}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+    </View>
   );
 }
 
@@ -53,9 +56,9 @@ export function InvitationTypeSkeleton({ palette }: { palette: InvitationPalette
             <Skeleton key={width} width={0} height={124} borderRadius={18} style={styles.cardPlaceholder} />
           ))}
         </View>
-        <View style={styles.placeholders}>
+        <View style={styles.row}>
           {PLACEHOLDER_WIDTHS.map((width) => (
-            <Skeleton key={width} width={width} height={PILL_HEIGHT} borderRadius={PILL_HEIGHT / 2} style={styles.pillPlaceholder} />
+            <Skeleton key={width} width={width} height={40} borderRadius={PILL_RADIUS} />
           ))}
         </View>
       </Skeleton.Group>
@@ -72,12 +75,7 @@ export function InvitationTypePills({ templates, selectedKey, palette, onSelect 
   if (templates.length === 0) return null;
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      style={styles.scroll}
-      contentContainerStyle={styles.row}>
+    <View style={styles.row}>
       {templates.map((template) => {
         const selected = template.key === selectedKey;
         const { dotColor } = getTemplateVisualMeta(template.key);
@@ -89,45 +87,38 @@ export function InvitationTypePills({ templates, selectedKey, palette, onSelect 
             onPress={() => onSelect(template)}
             style={({ pressed }) => [
               styles.pill,
+              cardShadowStyle(palette),
               {
-                borderColor: selected ? palette.borderStrong : palette.border,
+                borderColor: selected ? palette.primary : palette.border,
                 backgroundColor: selected ? palette.pillBg : palette.surface,
                 opacity: pressed ? 0.82 : 1,
               },
             ]}>
             {selected && <SelectionShimmer isDark={palette.isDark} />}
             <View style={[styles.dot, { backgroundColor: dotColor }]} />
-            <Text
-              numberOfLines={1}
-              style={[styles.label, { color: selected ? palette.pillText : palette.textSecondary }]}>
+            <ThemedText style={[styles.label, { color: selected ? palette.pillText : palette.textSecondary }]}>
               {template.name}
-            </Text>
+            </ThemedText>
           </Pressable>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 0, marginBottom: 14 },
-  row: { flexDirection: 'row', gap: 5, alignItems: 'stretch' },
-  placeholders: { flexDirection: 'row', gap: 5, marginBottom: 14 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 14 },
   cardPlaceholder: { flex: 1 },
-  pillPlaceholder: { flexShrink: 1 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    gap: 4,
-    minHeight: PILL_HEIGHT,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: PILL_HEIGHT,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: PILL_RADIUS,
     borderWidth: 1,
-    overflow: 'hidden',
   },
+  shimmerClip: { borderRadius: PILL_RADIUS, overflow: 'hidden' },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  label: { fontFamily: 'Tajawal-Bold', fontSize: 12, writingDirection: 'rtl' },
+  label: { fontFamily: 'Tajawal-Bold', fontSize: 12.5 },
 });
