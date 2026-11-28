@@ -82,7 +82,7 @@ html[data-inv-theme="dark"] .inv-skeleton { background: var(--inv-surface-soft);
 .log-item summary .invitation-log-text { min-width: 0; flex: 1; }
 .log-item summary time { font-variant-numeric: tabular-nums; }
 @media (min-width: 1024px) {
-  #invLogDialog {
+  :is(#invLogDialog, #invitationPreviewDialog) {
     inset: 0;
     margin: auto;
     width: min(42rem, calc(100% - 3rem));
@@ -92,39 +92,40 @@ html[data-inv-theme="dark"] .inv-skeleton { background: var(--inv-surface-soft);
     box-shadow: var(--inv-shadow-strong);
   }
 
-  #invLogDialog[open] {
+  :is(#invLogDialog, #invitationPreviewDialog)[open] {
     display: flex;
     flex-direction: column;
   }
 
-  #invLogDialog::before { display: none; }
+  :is(#invLogDialog, #invitationPreviewDialog)::before { display: none; }
 
-  #invLogDialog > :is(.inv-dialog-header, .inv-dialog-footer) {
+  :is(#invLogDialog, #invitationPreviewDialog) > :is(.inv-dialog-header, .inv-dialog-footer) {
     flex-shrink: 0;
     padding-inline: 1.75rem;
     background: var(--inv-surface);
   }
 
-  #invLogDialog > .inv-dialog-header {
+  :is(#invLogDialog, #invitationPreviewDialog) > .inv-dialog-header {
     padding-block: 1.1rem;
     background: var(--inv-surface-soft);
   }
 
-  #invLogTitle {
+  :is(#invLogTitle, #invitationPreviewTitle) {
     min-width: 0;
     font-size: 1.35rem;
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
 
-  #invLogBody {
+  :is(#invLogDialog, #invitationPreviewDialog) > .inv-dialog-content {
     min-height: 0;
     padding: 1.25rem 1.75rem;
     overflow: auto;
     overscroll-behavior: contain;
   }
 
-  #invLogBody > .invitation-log-text {
+  #invLogBody > .invitation-log-text,
+  #invitationPreviewDialog .inv-preview-message {
     margin: 0;
     padding: 1rem 1.25rem;
     border: 1px solid var(--inv-border);
@@ -135,21 +136,43 @@ html[data-inv-theme="dark"] .inv-skeleton { background: var(--inv-surface-soft);
     overflow-wrap: anywhere;
   }
 
-  #invLogDialog > .inv-dialog-footer {
+  :is(#invLogDialog, #invitationPreviewDialog) > .inv-dialog-footer {
     position: static;
     justify-content: flex-end;
     padding-block: .85rem;
   }
 
-  #invLogDialog :is(.inv-dialog-close, .inv-dialog-footer button) { cursor: pointer; }
-  #invLogDialog .inv-dialog-close:hover { color: var(--inv-text); border-color: var(--inv-border-strong); }
-  #invLogDialog button:focus-visible { outline: 2px solid var(--inv-primary); outline-offset: 2px; }
+  :is(#invLogDialog, #invitationPreviewDialog) :is(.inv-dialog-close, .inv-dialog-footer button) { cursor: pointer; }
+  :is(#invLogDialog, #invitationPreviewDialog) .inv-dialog-close:hover { color: var(--inv-text); border-color: var(--inv-border-strong); }
+  :is(#invLogDialog, #invitationPreviewDialog) button:focus-visible,
+  #invitationPreviewArtwork:focus-visible { outline: 2px solid var(--inv-primary); outline-offset: 2px; }
 
-  #invLogDialog .inv-dialog-footer button {
+  :is(#invLogDialog, #invitationPreviewDialog) .inv-dialog-footer button {
     flex: 0 0 auto;
     min-height: 2.5rem;
     padding-inline: 1.5rem;
     border-radius: .75rem;
+  }
+
+  #invitationPreviewDialog > .inv-dialog-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 1rem;
+  }
+
+  #invitationPreviewDialog .inv-preview-message { font-size: 1.125rem; }
+  html[data-inv-theme="dark"] #invitationPreviewDialog > .inv-dialog-content { color-scheme: dark; }
+
+  :is(#invitationPreviewArtwork, #invitationPreviewImageLoading, #invitationPreviewImageError) { margin-block: 0; }
+  #invitationPreviewArtwork { max-height: min(42dvh, 26rem); cursor: zoom-in; }
+  #invitationPreviewImageLoading { border-radius: 1rem; }
+
+  #invitationPreviewImageError {
+    padding: .75rem 1rem;
+    border: 1px solid var(--inv-danger-border);
+    border-radius: .75rem;
+    background: var(--inv-danger-bg);
   }
 }
 .inv-my-designs article { background: var(--inv-surface); }
