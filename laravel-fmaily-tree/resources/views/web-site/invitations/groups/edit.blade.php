@@ -14,10 +14,10 @@
             </div>
         </section>
 
-        <form action="{{ route('invitations.groups.update', $group) }}" method="POST" class="inv-group-form inv-group-edit"
+        <form action="{{ route('invitations.groups.update', $group) }}" method="POST" class="inv-group-form inv-group-editor"
             data-sheet-title="تعديل المجموعة" data-close-url="{{ route('invitations.groups.index') }}">
             @csrf @method('PUT')
-            <div class="inv-group-edit-grid">
+            <div class="inv-group-editor-grid">
             <div class="inv-card rounded-3xl p-5 sm:p-6 space-y-4">
                 <div class="inv-section-heading">
                     <span class="inv-section-title"><span class="inv-dot"></span>بيانات المجموعة</span>
@@ -46,7 +46,7 @@
             </div>
             </div>
 
-            <div class="inv-group-edit-actions">
+            <div class="inv-group-editor-actions">
                 <p class="inv-muted text-xs">راجع بيانات المجموعة وأعضاءها قبل الحفظ.</p>
                 <button type="submit" class="inv-btn-primary py-3 px-6 text-sm cursor-pointer">
                     <i class="fas fa-save ml-1.5" aria-hidden="true"></i> حفظ التغييرات

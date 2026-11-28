@@ -52,7 +52,7 @@
                 chip.type = 'button';
                 chip.className = 'px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold';
                 chip.textContent = (person.first_name || person.full_name || '') + ' ×';
-                if (root.closest('.inv-group-edit')) {
+                if (root.closest('.inv-group-editor')) {
                     chip.className = 'inv-group-member-chip';
                     chip.textContent = '';
                     chip.setAttribute('aria-label', 'إزالة ' + (person.first_name || '') + ' من المجموعة');

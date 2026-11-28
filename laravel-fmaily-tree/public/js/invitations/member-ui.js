@@ -136,11 +136,12 @@
         const header = document.createElement('header'); header.className = 'inv-dialog-header';
         const title = document.createElement('h2'); title.textContent = groupForm.dataset.sheetTitle;
         const close = document.createElement('a'); close.className = 'inv-dialog-close'; close.href = groupForm.dataset.closeUrl; close.setAttribute('aria-label', 'إغلاق'); close.textContent = '×';
-        if (groupForm.classList.contains('inv-group-edit')) {
+        if (groupForm.classList.contains('inv-group-editor')) {
             const identity = document.createElement('div'); identity.className = 'inv-group-dialog-identity';
-            const icon = document.createElement('span'); icon.className = 'inv-group-dialog-icon'; icon.innerHTML = '<i class="fas fa-user-pen" aria-hidden="true"></i>';
+            const isNew = groupForm.dataset.groupMode === 'create';
+            const icon = document.createElement('span'); icon.className = 'inv-group-dialog-icon'; icon.innerHTML = isNew ? '<i class="fas fa-users" aria-hidden="true"></i>' : '<i class="fas fa-user-pen" aria-hidden="true"></i>';
             const text = document.createElement('div');
-            const subtitle = document.createElement('p'); subtitle.className = 'inv-group-dialog-subtitle'; subtitle.textContent = groupForm.elements.name.value;
+            const subtitle = document.createElement('p'); subtitle.className = 'inv-group-dialog-subtitle'; subtitle.textContent = isNew ? 'قائمة عائلية لدعواتك القادمة' : groupForm.elements.name.value;
             text.append(title, subtitle); identity.append(icon, text); header.append(identity, close);
             const memberInputs = groupForm.querySelector('.inv-picker-hidden');
             const count = groupForm.querySelector('[data-inv-member-count]');
