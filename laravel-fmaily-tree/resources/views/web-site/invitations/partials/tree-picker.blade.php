@@ -152,7 +152,7 @@
      data-excluded-person-id="{{ $excludedPersonId ?? '' }}"
      data-tree-url="{{ url('/api/family-tree') }}"
      data-children-url="{{ url('/api/person') }}">
-    <div class="flex items-center justify-between mb-2 px-1">
+    <div class="inv-picker-summary flex items-center justify-between mb-2 px-1">
         <p class="text-xs text-slate-500">اضغط الصورة لفتح الأبناء كما في صلة. الاختيار لمن لديهم واتساب فقط.</p>
         <span class="text-sm font-bold text-emerald-700 inv-picker-count">0 محدد</span>
     </div>
