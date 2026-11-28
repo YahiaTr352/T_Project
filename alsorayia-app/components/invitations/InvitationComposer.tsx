@@ -46,7 +46,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
@@ -107,6 +107,7 @@ export function InvitationComposer({
   const [previewVisible, setPreviewVisible] = useState(false);
   const [previewText, setPreviewText] = useState('');
   const [previewing, setPreviewing] = useState(false);
+  const previewRequestRef = useRef(0);
   const [previewCard, setPreviewCard] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [activeFormatMark, setActiveFormatMark] = useState<'*' | '_' | '~'>('*');
@@ -327,10 +328,27 @@ export function InvitationComposer({
     return selectedGroup?.persons[0]?.id ?? null;
   };
 
+  const closePreview = () => {
+    previewRequestRef.current += 1;
+    setPreviewVisible(false);
+    setPreviewing(false);
+  };
+
+  const beginPreview = () => {
+    const requestId = ++previewRequestRef.current;
+    setPreviewText('');
+    setPreviewCard(null);
+    setPreviewBg(null);
+    setPreviewCreative(selectedCreative);
+    setPreviewing(true);
+    setPreviewVisible(true);
+    return requestId;
+  };
+
   const handlePreview = async () => {
     Keyboard.dismiss();
     if (recipientType === 'external') {
-      setPreviewing(true);
+      const requestId = beginPreview();
       const res = await previewInvitation({
         external_name: externalName.trim() || 'ضيفنا العزيز',
         external_phone: externalPhone.trim(),
@@ -343,8 +361,10 @@ export function InvitationComposer({
         creative_edit_source: artworkRevision,
         ...invitationTypography,
       });
+      if (requestId !== previewRequestRef.current) return;
       setPreviewing(false);
       if (!res.success || typeof res.data?.preview !== 'string') {
+        setPreviewVisible(false);
         CustomAlert.alert('المعاينة', extractInvitationError(res));
         return;
       }
@@ -352,7 +372,6 @@ export function InvitationComposer({
       setPreviewBg((res.data?.background as any) ?? null);
       setPreviewCreative((res.data?.creative as any) ?? selectedCreative ?? null);
       setPreviewCard(res.data?.card_image_url ?? null);
-      setPreviewVisible(true);
       return;
     }
 
@@ -361,7 +380,7 @@ export function InvitationComposer({
       CustomAlert.alert('المعاينة', 'اختر مستلمًا واحدًا على الأقل لمعاينة النص.');
       return;
     }
-    setPreviewing(true);
+    const requestId = beginPreview();
     const res = await previewInvitation({
       person_id: personId ?? undefined,
       body,
@@ -372,8 +391,10 @@ export function InvitationComposer({
       creative_edit_source: artworkRevision,
       ...invitationTypography,
     });
+    if (requestId !== previewRequestRef.current) return;
     setPreviewing(false);
     if (!res.success || typeof res.data?.preview !== 'string') {
+      setPreviewVisible(false);
       CustomAlert.alert('المعاينة', extractInvitationError(res));
       return;
     }
@@ -381,7 +402,6 @@ export function InvitationComposer({
     setPreviewBg((res.data?.background as any) ?? null);
     setPreviewCreative((res.data?.creative as any) ?? selectedCreative ?? null);
     setPreviewCard(res.data?.card_image_url ?? null);
-    setPreviewVisible(true);
   };
 
   const handleSend = () => {
@@ -1116,7 +1136,8 @@ export function InvitationComposer({
 
       <InvitationPreviewModal
         visible={previewVisible}
-        onClose={() => setPreviewVisible(false)}
+        loading={previewing}
+        onClose={closePreview}
         colors={colors}
         muted={muted}
         cardBg={cardBg}

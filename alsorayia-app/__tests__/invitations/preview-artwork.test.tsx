@@ -77,6 +77,7 @@ test('uses the loaded aspect ratio to size a wide card', () => {
 test('opens a gesture-only image viewer and closes it before the message preview', () => {
   const onClose = jest.fn();
   render(<InvitationPreviewModal {...props} onClose={onClose} />);
+  fireEvent(screen.getByLabelText('صورة معاينة الدعوة'), 'load', { source: { width: 600, height: 900 } });
   fireEvent.press(screen.getByRole('button', { name: 'تكبير معاينة الدعوة' }));
   const viewer = screen.UNSAFE_getByType(ImageViewerModal);
   expect(viewer.props.showZoomControls).toBe(false);
@@ -85,6 +86,32 @@ test('opens a gesture-only image viewer and closes it before the message preview
   expect(screen.UNSAFE_queryByType(ImageViewerModal)).toBeNull();
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.getByText(props.previewText)).toBeOnTheScreen();
+});
+
+test('shows loading placeholders inside the sheet while preserving its close action', () => {
+  const onClose = jest.fn();
+  const { rerender } = render(<InvitationPreviewModal {...props} loading onClose={onClose} />);
+  expect(screen.getByLabelText('جارٍ تجهيز معاينة الرسالة').props.accessibilityState).toEqual({ busy: true });
+  expect(screen.queryByText(props.previewText)).toBeNull();
+  expect(screen.queryByLabelText('صورة معاينة الدعوة')).toBeNull();
+  expect(screen.UNSAFE_getByType(Modal).props.animationType).toBe('slide');
+  fireEvent.press(screen.getByRole('button', { name: 'إغلاق المعاينة' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+
+  rerender(<InvitationPreviewModal {...props} loading={false} onClose={onClose} />);
+  expect(screen.queryByLabelText('جارٍ تجهيز معاينة الرسالة')).toBeNull();
+  expect(screen.getByText(props.previewText)).toHaveStyle({ writingDirection: 'rtl', textAlign: 'auto', fontFamily: props.fontFamily });
+});
+
+test('replaces the image placeholder after loading the original or fallback image', () => {
+  render(<InvitationPreviewModal {...props} />);
+  expect(screen.getByLabelText('جارٍ تحميل صورة الدعوة')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'تكبير معاينة الدعوة' })).toBeNull();
+  fireEvent(screen.getByLabelText('صورة معاينة الدعوة'), 'error');
+  expect(screen.getByLabelText('جارٍ تحميل صورة الدعوة')).toBeOnTheScreen();
+  fireEvent(screen.getByLabelText('صورة معاينة الدعوة'), 'load', { source: { width: 600, height: 900 } });
+  expect(screen.queryByLabelText('جارٍ تحميل صورة الدعوة')).toBeNull();
+  expect(screen.getByRole('button', { name: 'تكبير معاينة الدعوة' })).toBeOnTheScreen();
 });
 
 test('attached images open in the same gesture-only viewer', () => {
