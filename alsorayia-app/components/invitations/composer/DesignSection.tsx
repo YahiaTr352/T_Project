@@ -1,6 +1,6 @@
 import { InvitationSectionTitle } from '@/components/invitations/InvitationPrimitives';
 import { InvitationImageExpandButton, useInvitationImagePreview } from '@/components/invitations/InvitationImagePreview';
-import { cardShadowStyle, getInvitationPalette } from '@/components/invitations/invitationTheme';
+import { cardShadowStyle, getInvitationPalette, type InvitationPalette } from '@/components/invitations/invitationTheme';
 import { ThemedText } from '@/components/themed-text';
 import type { ThemeColors } from '@/constants/theme';
 import {
@@ -67,14 +67,15 @@ export function DesignSection({
 
   return (
     <>
-      <InvitationSectionTitle title="الصورة والتصميم" palette={palette} />
+      <View style={[styles.sectionCard, cardShadowStyle(palette), { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <InvitationSectionTitle title="الصورة والتصميم" palette={palette} style={{ marginTop: 0, marginBottom: 14 }} />
 
       {invitationTypeName ? (
         <DesignEntryButton
           title="قوالب الصور"
           description={selectedCreative ? `القالب المختار: ${selectedCreative.name || 'بطاقة مصممة'}` : `صور ${invitationTypeName}`}
           icon="images-outline"
-          gradient={palette.primaryGradient}
+          palette={palette}
           onPress={onOpenCreative}
         />
       ) : null}
@@ -92,8 +93,9 @@ export function DesignSection({
               </ThemedText>
             </TouchableOpacity>
           ) : null}
-          <TouchableOpacity onPress={() => void onClearCreative()} style={styles.clearVisual}>
-            <ThemedText style={[styles.clearVisualText, { color: palette.muted }]}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="إزالة القالب" onPress={() => void onClearCreative()} style={[designStyles.removeTemplate, { backgroundColor: palette.surfaceAlt }]}>
+            <Ionicons name="close" size={14} color={palette.muted} />
+            <ThemedText style={[designStyles.removeTemplateText, { color: palette.muted }]}>
               إزالة القالب
             </ThemedText>
           </TouchableOpacity>
@@ -101,7 +103,7 @@ export function DesignSection({
       ) : null}
 
       {selectedCreative && artworkSource ? (
-        <View>
+        <View style={[designStyles.previewFrame, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
           <Image
             source={artworkSource}
             accessibilityLabel="معاينة صورة الدعوة"
@@ -115,12 +117,10 @@ export function DesignSection({
 
       <View
         style={[
-          styles.card,
-          cardShadowStyle(palette),
+          designStyles.attachmentCard,
           {
-            backgroundColor: palette.surface,
+            backgroundColor: palette.surfaceAlt,
             borderColor: attachedImage ? palette.primary : palette.border,
-            borderWidth: attachedImage ? 1.5 : 1,
           },
         ]}>
         <View style={styles.creativeHeaderRow}>
@@ -139,7 +139,7 @@ export function DesignSection({
                 </Text>
               </View>
             </View>
-            <ThemedText style={[styles.hint, { color: palette.muted, marginBottom: 0, textAlign: 'right' }]}>
+            <ThemedText style={[styles.hint, { color: palette.muted, marginBottom: 0, textAlign: 'auto', fontSize: 11.5, lineHeight: 18 }]}>
               يمكنك إرسال الصورة وحدها، أو إضافة نص يظهر أسفلها في واتساب.
             </ThemedText>
           </View>
@@ -152,15 +152,15 @@ export function DesignSection({
               styles.dropzone,
               {
                 borderColor: selectedCreative ? palette.warningText : palette.borderStrong,
-                backgroundColor: palette.surfaceAlt,
+                backgroundColor: palette.surface,
               },
             ]}
             onPress={() => void onPickAttachment()}>
             <View style={[styles.dropzoneIcon, { backgroundColor: palette.pillBg }]}>
-              <Ionicons name="image-outline" size={26} color={palette.primary} />
+              <Ionicons name="cloud-upload-outline" size={24} color={palette.primary} />
             </View>
-            <Text style={[styles.dropzoneTitle, { color: palette.text }]}>اضغط لاختيار صورة من المعرض</Text>
-            <Text style={[styles.dropzoneSub, { color: palette.muted }]}>JPG أو PNG — ستظهر أسفلها رسالتك في نفس الفقاعة</Text>
+            <Text style={[styles.dropzoneTitle, { color: palette.text }]}>اختيار صورة من المعرض</Text>
+            <Text style={[styles.dropzoneSub, { color: palette.muted }]}>JPG أو PNG · تظهر مع نص الدعوة</Text>
             {selectedCreative ? (
               <View style={[styles.conflictBar, { backgroundColor: palette.warningBg, borderColor: palette.warningBorder }]}>
                 <Ionicons name="warning-outline" size={14} color={palette.warningText} />
@@ -171,7 +171,7 @@ export function DesignSection({
         ) : (
           <View>
             {/* معاينة حية بشكل فقاعة واتساب */}
-            <View style={[styles.chatPreviewWrap, { backgroundColor: isDark ? '#0B141A' : '#ECE5DD' }]}>
+            <View style={[styles.chatPreviewWrap, { backgroundColor: palette.surfaceSoft }]}>
               <View style={[styles.chatBubble, { backgroundColor: isDark ? '#005C4B' : '#DCF8C6' }]}>
                 <View>
                   <Image source={{ uri: attachedImage.uri }} style={styles.chatImage} contentFit="cover" />
@@ -218,16 +218,17 @@ export function DesignSection({
           </View>
         )}
       </View>
+      </View>
       {imageViewer}
     </>
   );
 }
 
-function DesignEntryButton({ title, description, icon, gradient, onPress }: {
+function DesignEntryButton({ title, description, icon, palette, onPress }: {
   title: string;
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
-  gradient: readonly [string, string];
+  palette: InvitationPalette;
   onPress: () => void;
 }) {
   return (
@@ -235,34 +236,38 @@ function DesignEntryButton({ title, description, icon, gradient, onPress }: {
       accessibilityRole="button"
       accessibilityLabel={title}
       activeOpacity={0.85}
-      style={designStyles.creativeEntryWrap}
+      style={[designStyles.creativeEntryWrap, { backgroundColor: palette.surfaceSoft, borderColor: palette.borderStrong }]}
       onPress={onPress}>
-      <LinearGradient
-        colors={gradient}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={designStyles.creativeEntry}>
-        <View style={designStyles.entryIconCircle}>
+      <View style={designStyles.creativeEntry}>
+        <LinearGradient colors={palette.primaryGradient} style={designStyles.entryIconCircle}>
           <Ionicons name={icon} size={20} color="#FFFFFF" />
+        </LinearGradient>
+        <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start' }}>
+          <ThemedText style={[designStyles.entryTitle, { color: palette.primaryDark }]}>{title}</ThemedText>
+          <ThemedText style={[designStyles.entrySubtitle, { color: palette.muted }]}>{description}</ThemedText>
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={designStyles.entryTitle}>{title}</Text>
-          <Text style={designStyles.entrySubtitle}>{description}</Text>
+        <View style={[designStyles.entryArrow, { backgroundColor: palette.surface }]}>
+          <Ionicons name="chevron-back" size={16} color={palette.primary} />
         </View>
-        <Ionicons name="chevron-back" size={18} color="#FFFFFF" />
-      </LinearGradient>
+      </View>
     </TouchableOpacity>
   );
 }
 
 const designStyles = StyleSheet.create({
-  artworkPreview: { width: '100%', height: 210, borderRadius: 16, marginBottom: 12 },
+  artworkPreview: { width: '100%', height: 210, borderRadius: 16 },
+  previewFrame: { borderWidth: 1, borderRadius: 18, padding: 4, marginBottom: 12, overflow: 'hidden' },
+  attachmentCard: { borderWidth: 1, borderRadius: 18, padding: 12 },
+  removeTemplate: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 9 },
+  removeTemplateText: { fontFamily: 'Tajawal-Medium', fontSize: 12 },
   creativeEntryWrap: {
     borderRadius: 18,
     overflow: 'hidden',
     marginBottom: 12,
+    borderWidth: 1,
   },
   creativeEntry: {
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
@@ -270,13 +275,13 @@ const designStyles = StyleSheet.create({
     gap: 12,
   },
   entryIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    width: 44,
+    height: 44,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  entryTitle: { color: '#FFFFFF', fontFamily: 'Tajawal-Bold', fontSize: 14.5 },
-  entrySubtitle: { color: 'rgba(255,255,255,0.88)', fontFamily: 'Tajawal-Medium', fontSize: 12, marginTop: 2 },
+  entryArrow: { width: 28, height: 28, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  entryTitle: { fontFamily: 'Tajawal-Bold', fontSize: 14.5 },
+  entrySubtitle: { fontFamily: 'Tajawal-Medium', fontSize: 11.5, marginTop: 2 },
 });

@@ -770,8 +770,9 @@ export function InvitationComposer({
           onRemoveAttachment={() => setAttachedImage(null)}
         />
 
-        <InvitationSectionTitle title="قنوات الإرسال" palette={palette} />
-        <View style={styles.row}>
+        <View style={[styles.sectionCard, cardShadowStyle(palette), { backgroundColor: palette.surface, borderColor: palette.border }]}>
+        <InvitationSectionTitle title="قنوات الإرسال" palette={palette} style={{ marginTop: 0, marginBottom: 14 }} />
+        <View style={styles.optionRow}>
           <ChannelToggle
             label="واتساب"
             kind="whatsapp"
@@ -793,56 +794,65 @@ export function InvitationComposer({
             textColor={palette.text}
           />
         </View>
+        </View>
 
-        <InvitationSectionTitle title="المستلمون" palette={palette} />
-        <View style={styles.row}>
+        <View style={[styles.sectionCard, cardShadowStyle(palette), { backgroundColor: palette.surface, borderColor: palette.border }]}>
+        <InvitationSectionTitle title="المستلمون" palette={palette} style={{ marginTop: 0, marginBottom: 14 }} />
+        <View style={[styles.recipientTabs, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
           <Pressable
+            accessibilityRole="tab"
+            accessibilityLabel="أشخاص"
+            accessibilityState={{ selected: recipientType === 'persons' }}
             onPress={() => setRecipientType('persons')}
             style={[
               styles.modeBtn,
-              cardShadowStyle(palette),
               {
-                backgroundColor: recipientType === 'persons' ? palette.primary : cardBg,
-                borderColor: recipientType === 'persons' ? palette.primary : border,
+                backgroundColor: recipientType === 'persons' ? palette.surface : 'transparent',
+                borderColor: recipientType === 'persons' ? palette.borderStrong : 'transparent',
               },
             ]}>
             <IconSymbol
               name="person.fill"
-              size={15}
-              color={recipientType === 'persons' ? '#FFFFFF' : palette.primary}
+              size={20}
+              color={recipientType === 'persons' ? palette.primary : palette.muted}
             />
             <ThemedText
               style={[
                 styles.modeText,
-                { color: recipientType === 'persons' ? '#FFFFFF' : palette.text },
+                { color: recipientType === 'persons' ? palette.primaryDark : palette.muted },
               ]}>
               أشخاص
             </ThemedText>
           </Pressable>
           <Pressable
+            accessibilityRole="tab"
+            accessibilityLabel="مجموعة"
+            accessibilityState={{ selected: recipientType === 'group' }}
             onPress={() => setRecipientType('group')}
             style={[
               styles.modeBtn,
-              cardShadowStyle(palette),
               {
-                backgroundColor: recipientType === 'group' ? palette.primary : cardBg,
-                borderColor: recipientType === 'group' ? palette.primary : border,
+                backgroundColor: recipientType === 'group' ? palette.surface : 'transparent',
+                borderColor: recipientType === 'group' ? palette.borderStrong : 'transparent',
               },
             ]}>
             <IconSymbol
               name="person.2.fill"
-              size={15}
-              color={recipientType === 'group' ? '#FFFFFF' : palette.primary}
+              size={20}
+              color={recipientType === 'group' ? palette.primary : palette.muted}
             />
             <ThemedText
               style={[
                 styles.modeText,
-                { color: recipientType === 'group' ? '#FFFFFF' : palette.text },
+                { color: recipientType === 'group' ? palette.primaryDark : palette.muted },
               ]}>
               مجموعة
             </ThemedText>
           </Pressable>
           <Pressable
+            accessibilityRole="tab"
+            accessibilityLabel="خارج العائلة"
+            accessibilityState={{ selected: recipientType === 'external' }}
             onPress={() => {
               setRecipientType('external');
               if (!channels.includes('whatsapp')) {
@@ -851,21 +861,20 @@ export function InvitationComposer({
             }}
             style={[
               styles.modeBtn,
-              cardShadowStyle(palette),
               {
-                backgroundColor: recipientType === 'external' ? palette.primary : cardBg,
-                borderColor: recipientType === 'external' ? palette.primary : border,
+                backgroundColor: recipientType === 'external' ? palette.surface : 'transparent',
+                borderColor: recipientType === 'external' ? palette.borderStrong : 'transparent',
               },
             ]}>
             <Ionicons
               name="globe-outline"
-              size={15}
-              color={recipientType === 'external' ? '#FFFFFF' : palette.primary}
+              size={20}
+              color={recipientType === 'external' ? palette.primary : palette.muted}
             />
             <ThemedText
               style={[
                 styles.modeText,
-                { color: recipientType === 'external' ? '#FFFFFF' : palette.text },
+                { color: recipientType === 'external' ? palette.primaryDark : palette.muted },
               ]}>
               خارج العائلة
             </ThemedText>
@@ -873,10 +882,12 @@ export function InvitationComposer({
         </View>
 
         {recipientType === 'persons' ? (
-          <View style={[styles.card, cardShadowStyle(palette), { backgroundColor: cardBg, borderColor: border }]}>
+          <View style={[styles.sectionInner, { backgroundColor: palette.surfaceAlt, borderColor: border }]}>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="اختيار من الشجرة"
               onPress={() => setPickerVisible(true)}
-              style={[styles.pickBtn, { borderColor: palette.borderStrong, backgroundColor: palette.surfaceSoft }]}>
+              style={[styles.pickBtn, { borderColor: palette.borderStrong, backgroundColor: palette.surface }]}>
               <IconSymbol name="magnifyingglass" size={18} color={palette.primary} />
               <ThemedText style={[styles.pickBtnText, { color: palette.primary }]}>
                 اختيار من الشجرة
@@ -891,12 +902,14 @@ export function InvitationComposer({
                 {selectedPersons.map((p) => (
                   <Pressable
                     key={p.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`إزالة ${p.first_name} من المستلمين`}
                     onPress={() =>
                       setChosenPersons((prev) => prev.filter((x) => x.id !== p.id))
                     }
                     style={[styles.personChip, { borderColor: palette.pillBorder, backgroundColor: palette.pillBg }]}>
-                    <PersonAvatar uri={p.photo_url} size={22} mutedColor={muted} />
-                    <ThemedText style={[styles.personChipText, { color: palette.pillText }]}>{p.first_name}</ThemedText>
+                    <PersonAvatar uri={p.photo_url} size={24} mutedColor={muted} name={p.first_name} />
+                    <ThemedText style={[styles.personChipText, { color: palette.pillText }]} numberOfLines={1}>{p.first_name}</ThemedText>
                     <IconSymbol name="xmark.circle.fill" size={14} color={palette.pillText} />
                   </Pressable>
                 ))}
@@ -915,19 +928,24 @@ export function InvitationComposer({
                 return (
                   <Pressable
                     key={g.id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={g.name}
+                    accessibilityState={{ checked: active }}
                     onPress={() => setGroupId(g.id)}
                     style={[
                       styles.groupRow,
-                      cardShadowStyle(palette),
                       {
                         backgroundColor: active ? palette.surfaceSoft : cardBg,
                         borderColor: active ? palette.primary : border,
                         borderWidth: active ? 1.5 : 1,
                       },
                     ]}>
-                    <View style={{ flex: 1 }}>
+                    <View style={[styles.groupIcon, { backgroundColor: palette.surfaceSoft }]}>
+                      <IconSymbol name="person.2.fill" size={20} color={palette.primary} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start' }}>
                       <ThemedText style={[styles.groupName, { color: palette.text }]}>{g.name}</ThemedText>
-                      <ThemedText style={[styles.hint, { color: muted, marginBottom: 0, textAlign: 'right' }]}>
+                      <ThemedText style={[styles.hint, { color: muted, marginBottom: 0, textAlign: 'auto' }]}>
                         {g.persons_count} عضو
                       </ThemedText>
                     </View>
@@ -940,16 +958,16 @@ export function InvitationComposer({
             )}
           </View>
         ) : (
-          <View style={[styles.card, cardShadowStyle(palette), { backgroundColor: cardBg, borderColor: border }]}>
+          <View style={[styles.sectionInner, { backgroundColor: palette.surfaceAlt, borderColor: border }]}>
             <View style={styles.externalHeader}>
               <View style={[styles.externalIconWrap, { backgroundColor: palette.surfaceSoft }]}>
                 <Ionicons name="logo-whatsapp" size={20} color={WHATSAPP_GREEN} />
               </View>
               <View style={{ flex: 1 }}>
-                <ThemedText style={[styles.cardTitle, { color: palette.text, marginBottom: 2, textAlign: 'right' }]}>
+                <ThemedText style={[styles.cardTitle, { color: palette.text, marginBottom: 2 }]}>
                   دعوة ضيف من خارج العائلة
                 </ThemedText>
-                <ThemedText style={[styles.hint, { textAlign: 'right', color: muted, marginBottom: 0 }]}>
+                <ThemedText style={[styles.hint, { textAlign: 'auto', color: muted, marginBottom: 0 }]}>
                   أدخل اسم الضيف ورقم الواتساب مع مفتاح الدولة المناسب
                 </ThemedText>
               </View>
@@ -961,7 +979,7 @@ export function InvitationComposer({
               onChangeText={setExternalName}
               mutedColor={muted}
               textColor={palette.text}
-              cardBg={palette.surfaceAlt}
+              cardBg={palette.surface}
               borderColor={border}
             />
 
@@ -969,7 +987,7 @@ export function InvitationComposer({
               <View
                 style={[
                   styles.phoneInputRow,
-                  { backgroundColor: palette.surfaceAlt, borderColor: border },
+                  { backgroundColor: palette.surface, borderColor: border },
                 ]}>
                 <TouchableOpacity
                   style={styles.countryBadge}
@@ -1012,6 +1030,7 @@ export function InvitationComposer({
             </View>
           </View>
         )}
+        </View>
 
         <View style={styles.actions}>
           <Pressable
