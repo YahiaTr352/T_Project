@@ -1,4 +1,5 @@
 import { InvitationSectionTitle } from '@/components/invitations/InvitationPrimitives';
+import { InvitationImageExpandButton, useInvitationImagePreview } from '@/components/invitations/InvitationImagePreview';
 import { cardShadowStyle, getInvitationPalette } from '@/components/invitations/invitationTheme';
 import { ThemedText } from '@/components/themed-text';
 import type { ThemeColors } from '@/constants/theme';
@@ -59,6 +60,10 @@ export function DesignSection({
   children,
 }: DesignSectionProps) {
   const palette = getInvitationPalette(isDark);
+  const { openImage, imageViewer } = useInvitationImagePreview();
+  const artworkSource = artworkPreviewImage
+    ? creativeArtworkSource(resolveCreativeArtworkUrl(artworkPreviewImage))
+    : null;
 
   return (
     <>
@@ -95,15 +100,16 @@ export function DesignSection({
         </View>
       ) : null}
 
-      {selectedCreative && artworkPreviewImage ? (
-        <Image
-          source={artworkPreviewImage.startsWith('data:')
-            ? { uri: artworkPreviewImage }
-            : creativeArtworkSource(resolveCreativeArtworkUrl(artworkPreviewImage))}
-          accessibilityLabel="معاينة صورة الدعوة"
-          style={designStyles.artworkPreview}
-          contentFit="contain"
-        />
+      {selectedCreative && artworkSource ? (
+        <View>
+          <Image
+            source={artworkSource}
+            accessibilityLabel="معاينة صورة الدعوة"
+            style={designStyles.artworkPreview}
+            contentFit="contain"
+          />
+          <InvitationImageExpandButton label="تكبير صورة الدعوة" onPress={() => openImage({ ...artworkSource, title: selectedCreative.name })} />
+        </View>
       ) : null}
       {children}
 
@@ -167,7 +173,10 @@ export function DesignSection({
             {/* معاينة حية بشكل فقاعة واتساب */}
             <View style={[styles.chatPreviewWrap, { backgroundColor: isDark ? '#0B141A' : '#ECE5DD' }]}>
               <View style={[styles.chatBubble, { backgroundColor: isDark ? '#005C4B' : '#DCF8C6' }]}>
-                <Image source={{ uri: attachedImage.uri }} style={styles.chatImage} contentFit="cover" />
+                <View>
+                  <Image source={{ uri: attachedImage.uri }} style={styles.chatImage} contentFit="cover" />
+                  <InvitationImageExpandButton label="تكبير الصورة المرفقة" onPress={() => openImage({ uri: attachedImage.uri, title: 'الصورة المرفقة' })} />
+                </View>
                 <View style={styles.chatTextWrap}>
                   {(title.trim() || body.trim()) ? (
                     <>
@@ -209,6 +218,7 @@ export function DesignSection({
           </View>
         )}
       </View>
+      {imageViewer}
     </>
   );
 }

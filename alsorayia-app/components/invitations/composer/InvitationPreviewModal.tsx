@@ -1,4 +1,6 @@
 import { InvitationGradientButton } from '@/components/invitations/InvitationPrimitives';
+import { InvitationImageExpandButton, useInvitationImagePreview } from '@/components/invitations/InvitationImagePreview';
+import type { ViewerImage } from '@/components/ui/zoomable-image';
 import { getInvitationPalette } from '@/components/invitations/invitationTheme';
 import { ThemedText } from '@/components/themed-text';
 import type { ThemeColors } from '@/constants/theme';
@@ -41,11 +43,13 @@ function PreviewArtwork({
   muted,
   successColor,
   hasMessage,
+  onPreview,
 }: {
   sources: PreviewArtworkSource[];
   muted: string;
   successColor: string;
   hasMessage: boolean;
+  onPreview: (image: ViewerImage) => void;
 }) {
   const [failedSources, setFailedSources] = useState<string[]>([]);
   const [displayWidth, setDisplayWidth] = useState(0);
@@ -72,20 +76,23 @@ function PreviewArtwork({
 
   return (
     <>
-      <Image
-        key={source.uri}
-        accessibilityLabel="صورة معاينة الدعوة"
-        source={creativeArtworkSource(source.uri)}
-        style={isGenerated ? [styles.previewBg, { height: generatedHeight }] : styles.previewBg}
-        onLayout={isGenerated ? (event) => setDisplayWidth(event.nativeEvent.layout.width) : undefined}
-        onLoad={isGenerated ? ({ source: loaded }) => {
-          if (loaded.width > 0 && loaded.height > 0) {
-            setDimensions({ uri: source.uri, ratio: loaded.width / loaded.height });
-          }
-        } : undefined}
-        contentFit={source.kind === 'background' || source.kind === 'attachment' ? 'cover' : 'contain'}
-        onError={() => setFailedSources((previous) => [...previous, source.uri])}
-      />
+      <View>
+        <Image
+          key={source.uri}
+          accessibilityLabel="صورة معاينة الدعوة"
+          source={creativeArtworkSource(source.uri)}
+          style={isGenerated ? [styles.previewBg, { height: generatedHeight }] : styles.previewBg}
+          onLayout={isGenerated ? (event) => setDisplayWidth(event.nativeEvent.layout.width) : undefined}
+          onLoad={isGenerated ? ({ source: loaded }) => {
+            if (loaded.width > 0 && loaded.height > 0) {
+              setDimensions({ uri: source.uri, ratio: loaded.width / loaded.height });
+            }
+          } : undefined}
+          contentFit={source.kind === 'background' || source.kind === 'attachment' ? 'cover' : 'contain'}
+          onError={() => setFailedSources((previous) => [...previous, source.uri])}
+        />
+        <InvitationImageExpandButton label="تكبير معاينة الدعوة" onPress={() => onPreview({ ...creativeArtworkSource(source.uri), title: 'صورة الدعوة' })} />
+      </View>
       {hint ? <Text style={[styles.cardMergedHint, { color: isGenerated ? successColor : muted }]}>{hint}</Text> : null}
     </>
   );
@@ -103,6 +110,7 @@ export function InvitationPreviewModal({
 }: InvitationPreviewModalProps) {
   const isDark = useColorScheme() === 'dark';
   const palette = getInvitationPalette(isDark);
+  const { openImage, closeImage, isImageOpen, imageViewer } = useInvitationImagePreview(true);
 
   const sources: PreviewArtworkSource[] = [];
   if (previewCard) sources.push({ uri: resolveCreativeArtworkUrl(previewCard), kind: 'generated' });
@@ -115,7 +123,7 @@ export function InvitationPreviewModal({
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onClose}>
+      onRequestClose={isImageOpen ? closeImage : onClose}>
       <View style={[styles.previewOverlay, { backgroundColor: palette.overlay }]}>
         <View style={[styles.previewCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           {visible ? (
@@ -124,6 +132,7 @@ export function InvitationPreviewModal({
               muted={palette.muted}
               successColor={palette.successText}
               hasMessage={Boolean(previewText.trim())}
+              onPreview={openImage}
             />
           ) : null}
           <Text style={[styles.previewTitleText, { color: palette.text }]}>معاينة الرسالة</Text>
@@ -138,6 +147,7 @@ export function InvitationPreviewModal({
             palette={palette}
           />
         </View>
+        {imageViewer}
       </View>
     </Modal>
   );

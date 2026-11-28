@@ -1,4 +1,5 @@
 import { InvitationGradientButton } from '@/components/invitations/InvitationPrimitives';
+import { InvitationImageExpandButton, useInvitationImagePreview } from '@/components/invitations/InvitationImagePreview';
 import { getInvitationPalette } from '@/components/invitations/invitationTheme';
 import { ThemedText } from '@/components/themed-text';
 import type { ThemeColors } from '@/constants/theme';
@@ -34,6 +35,7 @@ interface Props {
 export function PreparedArtworkEditor({ imageUrl, fields, values, renderPreview, onApply, onClose }: Props) {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { openImage, closeImage, isImageOpen, imageViewer } = useInvitationImagePreview(true);
   const isDark = useColorScheme() === 'dark';
   const palette = getInvitationPalette(isDark);
   const [draft, setDraft] = useState(() => Object.fromEntries(fields.map((field) => [
@@ -76,7 +78,7 @@ export function PreparedArtworkEditor({ imageUrl, fields, values, renderPreview,
   }, [previewKey, renderPreview, retry]);
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType="slide" onRequestClose={isImageOpen ? closeImage : onClose}>
       <KeyboardAvoidingView
         style={{ flex: 1, backgroundColor: palette.bgGradient[0], paddingTop: Math.max(10, insets.top) }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -140,6 +142,9 @@ export function PreparedArtworkEditor({ imageUrl, fields, values, renderPreview,
                 }]}
               />
             ) : null) : null}
+            <InvitationImageExpandButton label="تكبير صورة القالب" disabled={sourceError} onPress={() => openImage({
+              ...creativeArtworkSource(activeFrame?.uri ?? resolveCreativeArtworkUrl(imageUrl)), title: 'صورة القالب',
+            })} />
           </View>
           {sourceError ? (
             <ThemedText accessibilityLiveRegion="polite" style={[styles.rtl, { color: palette.dangerText }]}>
@@ -200,6 +205,7 @@ export function PreparedArtworkEditor({ imageUrl, fields, values, renderPreview,
           />
         </ScrollView>
       </KeyboardAvoidingView>
+      {imageViewer}
     </Modal>
   );
 }

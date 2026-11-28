@@ -1,4 +1,5 @@
 import { CreativeUploadEditor, type PreparedCreativeUpload } from '@/components/invitations/composer/CreativeUploadEditor';
+import { InvitationImageExpandButton } from '@/components/invitations/InvitationImagePreview';
 import {
   InvitationGradientButton,
   InvitationHeroBanner,
@@ -277,7 +278,10 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
             },
           ]}>
           {artwork ? (
-            <Image source={{ uri: prepared?.design ?? artwork.uri }} style={styles.preview} contentFit="contain" />
+            <View style={{ width: '100%' }}>
+              <Image source={{ uri: prepared?.design ?? artwork.uri }} style={styles.preview} contentFit="contain" />
+              <InvitationImageExpandButton label="تكبير صورة التصميم" onPress={() => setPreviewImage({ uri: prepared?.design ?? artwork.uri, title: name || 'تصميمك' })} />
+            </View>
           ) : null}
           <View style={styles.uploadRow}>
             <LinearGradient colors={palette.primaryGradient} style={styles.uploadIconCircle}>

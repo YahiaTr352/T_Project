@@ -1,4 +1,5 @@
 import { PersonAvatar } from '@/components/invitations/PersonAvatar';
+import { InvitationImageExpandButton, useInvitationImagePreview } from '@/components/invitations/InvitationImagePreview';
 import { invitationLogFontName } from '@/components/invitations/composer/typography';
 import { InvitationGradientButton } from '@/components/invitations/InvitationPrimitives';
 import { cardShadowStyle, getInvitationLoadingFill, getInvitationPalette, type InvitationPalette } from '@/components/invitations/invitationTheme';
@@ -7,6 +8,8 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { type ThemeColors } from '@/constants/theme';
 import {
   effectiveLogStatus,
+  creativeArtworkSource,
+  resolveCreativeArtworkUrl,
   isLogCompleted,
   recipientDisplayName,
   recipientPhotoUrl,
@@ -185,6 +188,7 @@ export function LogDetailModal({
   isDark,
 }: LogDetailModalProps) {
   const insets = useSafeAreaInsets();
+  const { openImage, closeImage, isImageOpen, imageViewer } = useInvitationImagePreview(true);
   const [confirmationResponse, setConfirmationResponse] = React.useState<InvitationResponse | null>(null);
   const palette = getInvitationPalette(isDark);
   const muted = palette.muted;
@@ -206,6 +210,9 @@ export function LogDetailModal({
   const confirmation = responseOptions.find((option) => option.value === confirmationResponse);
   const confirmationColor = confirmation?.value === 'declined' ? declineColor : acceptColor;
   const recipients = log?.recipients ?? [];
+  const mediaImage = log?.media_type === 'image' && log.media_url
+    ? creativeArtworkSource(resolveCreativeArtworkUrl(log.media_url))
+    : null;
   const totalRecipients = log?.recipients_count ?? recipients.length;
   const showResponses = !incoming && (log?.status === 'sent' || log?.status === 'partial');
   const appRecipients = showResponses ? recipients.filter((recipient) => recipient.person_id != null) : [];
@@ -220,7 +227,7 @@ export function LogDetailModal({
       visible={visible}
       transparent
       animationType="slide"
-      onRequestClose={confirmation ? () => setConfirmationResponse(null) : onClose}>
+      onRequestClose={isImageOpen ? closeImage : confirmation ? () => setConfirmationResponse(null) : onClose}>
       <View style={[styles.overlay, { backgroundColor: palette.overlay }]} accessibilityViewIsModal>
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -361,13 +368,18 @@ export function LogDetailModal({
               </View>
 
               <View style={[styles.bodyBox, { backgroundColor: cardBg, borderColor: border }]}>
-                {log.media_type === 'image' && log.media_url ? (
-                  <Image
-                    source={{ uri: log.media_url }}
-                    contentFit="contain"
-                    accessibilityLabel="صورة الدعوة"
-                    style={{ width: '100%', height: 300, marginBottom: 12, borderRadius: 12 }}
-                  />
+                {mediaImage ? (
+                  <View>
+                    <Image
+                      source={mediaImage}
+                      contentFit="contain"
+                      accessibilityLabel="صورة الدعوة"
+                      style={{ width: '100%', height: 300, marginBottom: 12, borderRadius: 12 }}
+                    />
+                    <InvitationImageExpandButton label="تكبير صورة الدعوة" onPress={() => openImage({
+                      ...mediaImage, title: log.title,
+                    })} />
+                  </View>
                 ) : null}
                 <ThemedText style={[styles.body, { color: palette.text, fontFamily: invitationLogFontName(log, 'regular') }]}>
                   {log.body}
@@ -557,6 +569,7 @@ export function LogDetailModal({
             </View>
           </View>
         ) : null}
+        {imageViewer}
       </View>
     </Modal>
   );

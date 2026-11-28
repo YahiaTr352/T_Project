@@ -188,7 +188,7 @@ export function CreativePickerModal({
 
         {preview && (
           <View style={[StyleSheet.absoluteFill, styles.viewer]} accessibilityViewIsModal>
-            <ImageViewerModal visible embedded images={[preview]} showDownload={false} onClose={closePreview} />
+            <ImageViewerModal visible embedded images={[preview]} showDownload={false} showZoomControls={false} onClose={closePreview} />
           </View>
         )}
       </SafeAreaProvider>

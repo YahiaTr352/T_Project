@@ -1,4 +1,5 @@
 import { InvitationGradientButton } from '@/components/invitations/InvitationPrimitives';
+import { InvitationImageExpandButton, useInvitationImagePreview } from '@/components/invitations/InvitationImagePreview';
 import { getInvitationPalette } from '@/components/invitations/invitationTheme';
 import { ThemedText } from '@/components/themed-text';
 import type { ThemeColors } from '@/constants/theme';
@@ -46,6 +47,7 @@ interface Props {
 export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApply, renderPreview }: Props) {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { openImage, closeImage, isImageOpen, imageViewer } = useInvitationImagePreview(true);
   const isDark = useColorScheme() === 'dark';
   const palette = getInvitationPalette(isDark);
   const [dimensions, setDimensions] = useState<{ width: number; height: number }>();
@@ -174,7 +176,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
   };
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType="slide" onRequestClose={isImageOpen ? closeImage : onClose}>
       <KeyboardAvoidingView
         testID="creative-upload-editor"
         style={[styles.page, { backgroundColor: palette.bgGradient[0], paddingTop: Math.max(10, insets.top) }]}
@@ -269,6 +271,11 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
                 <ActivityIndicator color={palette.primary} style={styles.loader} />
               ) : null}
             </View>
+            {target === undefined ? (
+              <InvitationImageExpandButton label="تكبير صورة التصميم" disabled={sourceError || interactionLocked} onPress={() => openImage({
+                uri: showPreview && preview ? preview.design : imageUri, title: 'صورة التصميم',
+              })} />
+            ) : null}
           </View>
           {sourceError || error ? (
             <ThemedText accessibilityLiveRegion="polite" style={[styles.text, { color: palette.dangerText }]}>
@@ -347,6 +354,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
           />
         </ScrollView>
       </KeyboardAvoidingView>
+      {imageViewer}
     </Modal>
   );
 }

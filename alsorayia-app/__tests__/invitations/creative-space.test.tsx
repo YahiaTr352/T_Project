@@ -175,6 +175,7 @@ test('shows the fullscreen template grid and preserves selection, preview, and c
   expect(screen.getByTestId('creative-test-image')).toHaveProp('source', { uri: previewUrl });
   fireEvent.press(screen.getByRole('button', { name: 'تكبير بطاقة قابلة للتحرير' }));
   expect(screen.UNSAFE_getByType(ImageViewerModal).props.images).toEqual([{ uri: previewUrl, title: 'بطاقة قابلة للتحرير' }]);
+  expect(screen.UNSAFE_getByType(ImageViewerModal).props.showZoomControls).toBe(false);
   expect(onSelect).toHaveBeenCalledTimes(1);
   fireEvent.press(screen.getByLabelText('إغلاق'));
   expect(screen.getByRole('button', { name: 'بطاقة قابلة للتحرير' })).toBeOnTheScreen();

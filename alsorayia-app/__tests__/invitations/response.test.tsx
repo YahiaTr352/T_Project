@@ -1,11 +1,13 @@
 import { LogsTab } from '@/components/invitations/LogsTab';
+import { ImageViewerModal } from '@/components/ui/zoomable-image';
+import { Modal } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { api } from '@/lib/api/alsorayiaClient';
 import type { InvitationLog } from '@/lib/api/invitations';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 jest.mock('@/lib/api/alsorayiaClient', () => ({
-  api: { put: jest.fn() },
+  api: { put: jest.fn(), defaults: { baseURL: 'http://127.0.0.1:8000/api' } },
   WEB_BASE_URL: 'http://127.0.0.1:8000',
 }));
 jest.mock('axios', () => ({ isAxiosError: jest.fn(() => false) }));
@@ -134,6 +136,22 @@ test('the details sheet dismisses from its backdrop without responding', async (
 
   expect(screen.queryByRole('button', { name: 'قبول الدعوة' })).toBeNull();
   expect(screen.getByText('عرض')).toBeOnTheScreen();
+  expect(put).not.toHaveBeenCalled();
+});
+
+test('enlarges the invitation image without closing details or responding', async () => {
+  const put = jest.mocked(api.put);
+  put.mockClear();
+  renderLogs({ ...invitation, invitation_response: null, media_type: 'image', media_url: 'http://127.0.0.1:8000/card.jpg' }, true);
+  fireEvent.press(screen.getByRole('button', { name: `عرض الدعوة والرد، ${invitation.title}` }));
+  fireEvent.press(await screen.findByRole('button', { name: 'تكبير صورة الدعوة' }));
+
+  const viewer = screen.UNSAFE_getByType(ImageViewerModal);
+  expect(viewer.props.showZoomControls).toBe(false);
+  expect(viewer.props.images).toEqual([expect.objectContaining({ uri: 'http://127.0.0.1:8000/card.jpg' })]);
+  fireEvent(screen.UNSAFE_getByType(Modal), 'requestClose');
+  expect(screen.UNSAFE_queryByType(ImageViewerModal)).toBeNull();
+  expect(screen.getByRole('button', { name: 'قبول الدعوة' })).toBeOnTheScreen();
   expect(put).not.toHaveBeenCalled();
 });
 
