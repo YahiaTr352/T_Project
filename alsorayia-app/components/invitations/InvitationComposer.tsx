@@ -64,6 +64,7 @@ import { ChannelToggle } from './composer/ChannelToggle';
 import { CreativePickerModal } from './composer/CreativePickerModal';
 import { DesignSection } from './composer/DesignSection';
 import { InvitationPreviewModal } from './composer/InvitationPreviewModal';
+import { InvitationTypePills, InvitationTypeSkeleton } from './composer/InvitationTypePills';
 import { composerStyles as styles } from './composer/composerStyles';
 import { invitationFontName } from './composer/typography';
 import {
@@ -527,7 +528,7 @@ export function InvitationComposer({
         />
 
         {templatesLoading ? (
-          <ActivityIndicator color={palette.primary} style={{ marginVertical: 14 }} />
+          <InvitationTypeSkeleton palette={palette} />
         ) : (
           <>
             {/* بطاقات القوالب المصورة الرئيسية */}
@@ -587,39 +588,12 @@ export function InvitationComposer({
               </View>
             ) : null}
 
-            {/* شرائح القوالب النصية الثانوية */}
-            {pillTemplates.length > 0 ? (
-              <View style={styles.chipsRow}>
-                {pillTemplates.map((tpl) => {
-                  const active = templateKey === tpl.key;
-                  const meta = getTemplateVisualMeta(tpl.key);
-                  return (
-                    <Pressable
-                      key={tpl.key}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      onPress={() => applyTemplate(tpl)}
-                      style={[
-                        styles.chip,
-                        cardShadowStyle(palette),
-                        {
-                          backgroundColor: active ? palette.pillBg : palette.surface,
-                          borderColor: active ? palette.primary : palette.border,
-                        },
-                      ]}>
-                      <View style={[styles.chipDot, { backgroundColor: meta.dotColor }]} />
-                      <ThemedText
-                        style={[
-                          styles.chipText,
-                          { color: active ? palette.pillText : palette.textSecondary },
-                        ]}>
-                        {tpl.name}
-                      </ThemedText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
+            <InvitationTypePills
+              templates={pillTemplates}
+              selectedKey={templateKey}
+              palette={palette}
+              onSelect={applyTemplate}
+            />
           </>
         )}
 

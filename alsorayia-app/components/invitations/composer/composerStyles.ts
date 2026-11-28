@@ -55,30 +55,6 @@ export const composerStyles = StyleSheet.create({
     lineHeight: 16,
     textAlign: 'center',
   },
-  chipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-    marginBottom: 14,
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 18,
-    borderWidth: 1,
-  },
-  chipDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  chipText: {
-    fontSize: 12.5,
-    fontFamily: 'Tajawal-Bold',
-  },
   detailsCard: {
     borderWidth: 1,
     borderRadius: 22,

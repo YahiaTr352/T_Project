@@ -32,6 +32,62 @@
         flex-direction: column;
         justify-content: space-between;
     }
+    .inv-type-pills {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 0.375rem;
+        overflow-x: auto;
+        scrollbar-width: thin;
+        padding: 2px;
+    }
+    .inv-type-pill {
+        position: relative;
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        min-height: 2.25rem;
+        padding: 0.25rem 0.55rem;
+        overflow: hidden;
+        white-space: nowrap;
+        border: 1px solid var(--inv-border);
+        border-radius: 999px;
+        background: var(--inv-surface);
+        color: var(--inv-text);
+        font-size: 0.75rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background-color 160ms ease, border-color 160ms ease;
+    }
+    .inv-type-pill:hover {
+        border-color: var(--inv-border-strong);
+    }
+    .inv-type-pill:focus-visible {
+        outline: 2px solid var(--inv-primary);
+    }
+    .inv-type-pill.is-active {
+        border-color: var(--inv-primary);
+        background: var(--inv-pill-bg);
+        color: var(--inv-pill-text);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .inv-type-pill.is-active::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: linear-gradient(115deg, transparent 20%, var(--inv-surface) 48%, transparent 75%);
+            opacity: 0.48;
+            animation: inv-type-shimmer 650ms ease-out both;
+        }
+        @keyframes inv-type-shimmer {
+            from { transform: translateX(100%); }
+            to { transform: translateX(-100%); }
+        }
+    }
+    .inv-type-pill > span {
+        position: relative;
+    }
     .inv-format-pill {
         display: inline-flex;
         align-items: center;
@@ -123,12 +179,13 @@
                 @endif
 
                 @if($secondaryTemplates->isNotEmpty())
-                    <div class="flex flex-wrap gap-2">
+                    <div class="inv-type-pills">
                         @foreach($secondaryTemplates as $tpl)
                             @php $dotColor = $pillDots[$tpl['key']] ?? '#19844a'; @endphp
                             <button type="button" data-tpl-card="{{ $tpl['key'] }}"
-                                class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold inv-card hover:opacity-90 transition cursor-pointer">
-                                <span class="w-2 h-2 rounded-full shrink-0" style="background: {{ $dotColor }}"></span>
+                                aria-pressed="{{ old('template_key') === $tpl['key'] ? 'true' : 'false' }}"
+                                class="inv-type-pill {{ old('template_key') === $tpl['key'] ? 'is-active' : '' }}">
+                                <span aria-hidden="true" class="size-1.5 rounded-full shrink-0" style="background: {{ $dotColor }}"></span>
                                 <span>{{ $tpl['name'] }}</span>
                             </button>
                         @endforeach
@@ -508,9 +565,8 @@
                         iconBox.style.color = active ? '#ffffff' : '#0f241c';
                     }
                 } else {
-                    btn.style.borderColor = active ? 'var(--inv-primary)' : 'var(--inv-border)';
-                    btn.style.background = active ? 'var(--inv-pill-bg)' : 'var(--inv-surface)';
-                    btn.style.color = active ? 'var(--inv-pill-text)' : 'var(--inv-text-secondary)';
+                    btn.classList.toggle('is-active', active);
+                    btn.setAttribute('aria-pressed', String(active));
                 }
             });
             const badge = document.getElementById('templateVarBadge');
