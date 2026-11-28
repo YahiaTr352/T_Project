@@ -38,18 +38,15 @@
         gap: 0.5rem;
     }
     .inv-type-pill {
-        position: relative;
         display: inline-flex;
         align-items: center;
         gap: 0.5rem;
         padding: 0.5rem 0.875rem;
-        overflow: hidden;
         border-radius: 999px;
         font-size: 0.75rem;
         line-height: 1rem;
         font-weight: 700;
         cursor: pointer;
-        transition: opacity 160ms ease, background-color 160ms ease, border-color 160ms ease;
     }
     .inv-type-pill:hover {
         opacity: 0.9;
@@ -59,28 +56,8 @@
     }
     .inv-type-pill.is-active {
         border-color: var(--inv-primary);
-        background: var(--inv-pill-bg);
+        background: linear-gradient(105deg, var(--inv-pill-bg), var(--inv-surface-soft)) var(--inv-surface);
         color: var(--inv-pill-text);
-    }
-    @media (prefers-reduced-motion: no-preference) {
-        .inv-type-pill.is-active::before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            pointer-events: none;
-            background: linear-gradient(105deg, transparent 32%, rgba(255,255,255,0.24) 50%, transparent 68%);
-            animation: inv-type-shimmer 520ms ease-out both;
-        }
-        html[data-inv-theme="dark"] .inv-type-pill.is-active::before {
-            background: linear-gradient(105deg, transparent 32%, rgba(167,243,208,0.08) 50%, transparent 68%);
-        }
-        @keyframes inv-type-shimmer {
-            from { transform: translateX(100%); }
-            to { transform: translateX(-100%); }
-        }
-    }
-    .inv-type-pill > span {
-        position: relative;
     }
     .inv-format-pill {
         display: inline-flex;
