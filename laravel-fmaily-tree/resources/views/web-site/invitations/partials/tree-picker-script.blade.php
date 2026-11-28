@@ -20,9 +20,10 @@
         let flags = {};
 
         try {
+            const knownPeople = new Map((JSON.parse(root.dataset.selectedPeople || '[]') || []).map((person) => [Number(person.id), person]));
             (JSON.parse(root.dataset.selected || '[]') || []).forEach(function (id) {
                 if (Number(id) === excludedPersonId) return;
-                selected.set(Number(id), { id: Number(id), first_name: '#' + id });
+                selected.set(Number(id), { ...knownPeople.get(Number(id)), id: Number(id), first_name: knownPeople.get(Number(id))?.first_name || '#' + id });
             });
         } catch (e) {}
 
@@ -51,6 +52,18 @@
                 chip.type = 'button';
                 chip.className = 'px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold';
                 chip.textContent = (person.first_name || person.full_name || '') + ' ×';
+                if (root.closest('.inv-group-edit')) {
+                    chip.className = 'inv-group-member-chip';
+                    chip.textContent = '';
+                    chip.setAttribute('aria-label', 'إزالة ' + (person.first_name || '') + ' من المجموعة');
+                    const avatar = document.createElement('span'); avatar.className = 'inv-group-member-avatar';
+                    if (person.photo_url) {
+                        const photo = document.createElement('img'); photo.src = person.photo_url; photo.alt = ''; avatar.append(photo);
+                    } else avatar.textContent = (person.first_name || '').slice(0, 1);
+                    const name = document.createElement('span'); name.textContent = person.first_name || person.full_name || '';
+                    const remove = document.createElement('span'); remove.textContent = '×'; remove.setAttribute('aria-hidden', 'true');
+                    chip.append(avatar, name, remove);
+                }
                 chip.addEventListener('click', function () {
                     selected.delete(person.id);
                     syncInputs();

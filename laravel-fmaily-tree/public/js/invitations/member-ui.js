@@ -136,7 +136,18 @@
         const header = document.createElement('header'); header.className = 'inv-dialog-header';
         const title = document.createElement('h2'); title.textContent = groupForm.dataset.sheetTitle;
         const close = document.createElement('a'); close.className = 'inv-dialog-close'; close.href = groupForm.dataset.closeUrl; close.setAttribute('aria-label', 'إغلاق'); close.textContent = '×';
-        header.append(title, close); dialog.append(header, groupForm); document.body.append(dialog);
+        if (groupForm.classList.contains('inv-group-edit')) {
+            const identity = document.createElement('div'); identity.className = 'inv-group-dialog-identity';
+            const icon = document.createElement('span'); icon.className = 'inv-group-dialog-icon'; icon.innerHTML = '<i class="fas fa-user-pen" aria-hidden="true"></i>';
+            const text = document.createElement('div');
+            const subtitle = document.createElement('p'); subtitle.className = 'inv-group-dialog-subtitle'; subtitle.textContent = groupForm.elements.name.value;
+            text.append(title, subtitle); identity.append(icon, text); header.append(identity, close);
+            const memberInputs = groupForm.querySelector('.inv-picker-hidden');
+            const count = groupForm.querySelector('[data-inv-member-count]');
+            const updateCount = () => { count.textContent = `${memberInputs.querySelectorAll('input').length} عضو`; };
+            new MutationObserver(updateCount).observe(memberInputs, { childList: true, subtree: true });
+        } else header.append(title, close);
+        dialog.append(header, groupForm); document.body.append(dialog);
         dialog.addEventListener('cancel', (event) => { event.preventDefault(); window.location.assign(groupForm.dataset.closeUrl); });
         dialog.showModal();
     }

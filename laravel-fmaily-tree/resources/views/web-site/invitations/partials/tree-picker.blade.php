@@ -146,6 +146,7 @@
      class="inv-sila-tree"
      data-input-name="{{ $inputName }}"
      data-selected="{{ json_encode($selectedIds) }}"
+     data-selected-people="{{ json_encode($selectedPeople ?? [], JSON_UNESCAPED_UNICODE) }}"
      data-flags-url="{{ route('invitations.tree-picker') }}"
      data-search-url="{{ route('invitations.persons-search', isset($excludedPersonId) ? ['exclude_sender' => 1] : []) }}"
      data-excluded-person-id="{{ $excludedPersonId ?? '' }}"
