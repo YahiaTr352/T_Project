@@ -166,14 +166,6 @@ export function CreativePickerModal({
               />
             )}
 
-            {!loading && creatives.length > 0 && (
-              <View style={[styles.hint, { backgroundColor: palette.surfaceSoft, borderColor: palette.pillBorder }]}>
-                <Ionicons name="sparkles-outline" size={17} color={palette.pillText} />
-                <ThemedText style={[styles.hintText, { color: palette.pillText }]}>
-                  يمكنك تكبير صورة القالب قبل تأكيد الاختيار
-                </ThemedText>
-              </View>
-            )}
           </LinearGradient>
 
           <View style={[styles.footer, { borderColor: palette.border }]}>
@@ -233,12 +225,6 @@ const styles = StyleSheet.create({
   selected: { top: 8, end: 8 },
   expand: { top: 15, start: 15, backgroundColor: 'rgba(15, 36, 28, 0.76)' },
   empty: { fontFamily: 'Tajawal-Medium', fontSize: 15, lineHeight: 22, textAlign: 'center', maxWidth: 300 },
-  hint: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    borderWidth: 1, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12,
-    marginHorizontal: 14, marginBottom: 12,
-  },
-  hintText: { flexShrink: 1, fontFamily: 'Tajawal-Bold', fontSize: 13, textAlign: 'center' },
   footer: { flexDirection: 'row', alignItems: 'stretch', borderTopWidth: 1, padding: 14, gap: 10 },
   cancel: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, justifyContent: 'center' },
   cancelText: { fontFamily: 'Tajawal-Bold', fontSize: 15 },
