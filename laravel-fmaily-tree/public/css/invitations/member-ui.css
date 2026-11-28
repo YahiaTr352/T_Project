@@ -30,9 +30,9 @@
 .inv-attachment-label { display: flex; align-items: center; gap: .75rem; padding: 1rem; border: 1px dashed var(--inv-border-strong); border-radius: 1rem; background: var(--inv-surface); cursor: pointer; }
 .inv-attachment-label i { color: var(--inv-primary); font-size: 1.4rem; }
 .inv-attachment input[type="file"] { margin-top: .75rem; width: 100%; font-size: .8rem; }
-.inv-live-card { background: var(--inv-surface-soft); color: var(--inv-text); border: 1px solid var(--inv-border-strong); border-radius: 1.2rem; padding: 1rem; min-height: 12rem; }
-.inv-live-card :is(#simTitle, #simBody) { color: var(--inv-text); text-align: start; }
-.inv-live-card #simBody { line-height: 1.9; }
+.inv-send-form { width: 100%; max-width: 960px; margin-inline: auto; }
+.inv-member-page { width: 100%; max-width: 1024px; margin-inline: auto; }
+.inv-log-tabs { max-width: 640px; margin-inline: auto; }
 .inv-skeleton { background: var(--inv-border); border-radius: .65rem; min-height: 1rem; }
 html[data-inv-theme="dark"] .inv-skeleton { background: var(--inv-surface-soft); }
 .inv-loading-card { padding: 1.25rem; border-radius: 1.2rem; background: var(--inv-surface); border: 1px solid var(--inv-border); display: grid; gap: 1rem; }

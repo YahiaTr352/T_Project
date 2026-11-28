@@ -106,7 +106,7 @@
     });
 
     document.querySelectorAll('img[data-zoomable]').forEach((photo) => {
-        if (photo.id === 'simBg' || photo.id === 'invitationPreviewArtwork') return;
+        if (photo.id === 'invitationPreviewArtwork') return;
         const parent = photo.parentElement;
         parent.style.position = 'relative';
         const expand = document.createElement('button'); expand.type = 'button'; expand.className = 'inv-image-expand';

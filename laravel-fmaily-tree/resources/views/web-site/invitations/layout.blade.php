@@ -27,7 +27,7 @@
     @include('partials.main-header')
 
     <main class="inv-workspace py-6 sm:py-8 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
-        {{-- الهيدر الموحد لصفحات الدعوات مع زر الوضع الليلي والشعار --}}
+        {{-- الهيدر الموحد لصفحات الدعوات مع شعار العائلة --}}
         <header class="flex items-center justify-between gap-3 mb-5">
             <div class="flex items-center gap-3">
                 <a href="{{ request()->routeIs('invitations.index') ? route('home') : route('invitations.index') }}"
@@ -41,11 +41,6 @@
             </div>
 
             <div class="flex items-center gap-2.5">
-                <button type="button" id="invThemeToggle" aria-label="تبديل الوضع الليلي"
-                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-full inv-card text-xs font-bold hover:opacity-90 transition cursor-pointer">
-                    <i id="invThemeIcon" class="fas fa-moon inv-text-primary" aria-hidden="true"></i>
-                    <span id="invThemeLabel" class="hidden sm:inline inv-text-sec">الوضع الليلي</span>
-                </button>
                 <div class="w-10 h-10 rounded-full p-0.5 inv-card overflow-hidden shrink-0" style="border-color: #c9a962;">
                     <img src="{{ asset('assets/img/family-logo.png') }}" alt="شعار العائلة" class="w-full h-full rounded-full object-cover">
                 </div>
@@ -84,25 +79,6 @@
     @include('web-site.invitations.partials.member-dialogs')
     <script src="{{ asset('js/invitations/member-ui.js') }}?v={{ filemtime(public_path('js/invitations/member-ui.js')) }}"></script>
 
-    <script>
-        (() => {
-            const btn = document.getElementById('invThemeToggle');
-            const icon = document.getElementById('invThemeIcon');
-            const label = document.getElementById('invThemeLabel');
-            function syncUi() {
-                const isDark = document.documentElement.dataset.invTheme === 'dark';
-                if (icon) icon.className = isDark ? 'fas fa-sun text-amber-400' : 'fas fa-moon inv-text-primary';
-                if (label) label.textContent = isDark ? 'الوضع النهاري' : 'الوضع الليلي';
-            }
-            syncUi();
-            btn?.addEventListener('click', () => {
-                const next = document.documentElement.dataset.invTheme === 'dark' ? 'light' : 'dark';
-                document.documentElement.dataset.invTheme = next;
-                try { localStorage.setItem('invitations-theme', next); } catch (e) {}
-                syncUi();
-            });
-        })();
-    </script>
     @yield('scripts')
 </body>
 </html>

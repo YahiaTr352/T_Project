@@ -104,10 +104,10 @@
     @endphp
 
     <form id="invitationForm" action="{{ route('invitations.send.submit') }}" method="POST" enctype="multipart/form-data"
-        class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        class="inv-send-form">
         @csrf
 
-        <div class="lg:col-span-8 space-y-5 inv-composer-panel">
+        <div class="space-y-5 inv-composer-panel">
             {{-- ١. نوع الدعوة --}}
             <section class="space-y-3">
                 <div class="inv-section-heading">
@@ -460,19 +460,6 @@
             <p id="invitationPreviewStatus" role="status" class="text-sm font-bold" style="color: var(--inv-danger-text)"></p>
         </div>
 
-        {{-- المعاينة المباشرة --}}
-        <aside class="lg:col-span-4">
-            <div class="inv-card rounded-3xl p-5 sticky top-24">
-                <div class="inv-section-heading mb-3">
-                    <span class="inv-section-title"><span class="inv-dot"></span>معاينة مباشرة</span>
-                </div>
-                <div class="inv-live-card">
-                    <img id="simBg" data-zoomable tabindex="0" class="hidden w-full rounded-xl mb-3 max-h-56 object-contain" alt="معاينة صورة الدعوة">
-                    <p id="simTitle" class="invitation-typed-text text-base mb-2 text-white">تنبيه عائلي</p>
-                    <p id="simBody" class="invitation-typed-text text-sm whitespace-pre-wrap text-emerald-100/90 leading-relaxed">السلام عليكم...</p>
-                </div>
-            </div>
-        </aside>
     </form>
 
     <dialog id="invitationPreviewDialog" aria-labelledby="invitationPreviewTitle" dir="rtl"
@@ -502,13 +489,11 @@
     <script src="{{ asset('js/invitations/prepared-artwork.js') }}?v={{ filemtime(public_path('js/invitations/prepared-artwork.js')) }}" defer></script>
     <script>
         const templates = @json($templates);
-        const senderName = @json($person->full_name ?: $person->first_name);
         const invitationForm = document.getElementById('invitationForm');
         const creativeInput = document.getElementById('creative_id');
         const preparedArtworkPreview = document.getElementById('preparedArtworkPreview');
         const backgroundInput = document.getElementById('background_id');
         const attachment = document.getElementById('media');
-        const previewImage = document.getElementById('simBg');
         let attachmentUrl = null;
         const creativeDialog = document.getElementById('creativeDialog');
         const creativeCards = Array.from(creativeDialog.querySelectorAll('.creative-pick'));
@@ -652,11 +637,6 @@
             document.getElementById('creativeSelectionLabel').textContent = creative || background
                 ? 'القالب المختار: ' + (creative || background).dataset.name
                 : 'اختر قالبًا للدعوة';
-            const url = selectedArtworkUrl();
-            previewImage.classList.toggle('hidden', !url);
-            if (url) previewImage.src = url;
-            else previewImage.removeAttribute('src');
-            updatePreview();
             creativeInput.dispatchEvent(new Event('change'));
         }
         preparedArtworkPreview.addEventListener('change', refreshImages);
@@ -796,7 +776,6 @@
                 invitationForm.querySelector('[name="channels[]"][value="whatsapp"]').checked = true;
             }
             document.getElementById('pushChannelHint').textContent = external ? 'متاح للأعضاء المسجّلين في التطبيق' : '';
-            updatePreview();
         }
         invitationForm.querySelectorAll('[name="recipient_type"]').forEach((radio) => radio.addEventListener('change', syncRecipientType));
 
@@ -851,54 +830,10 @@
                 input.placeholder = label;
                 input.maxLength = 255;
                 input.value = Object.hasOwn(values, key) ? (values[key] ?? '') : (field?.default_text ?? '');
-                input.addEventListener('input', updatePreview);
                 inner.append(input);
                 wrap.append(iconBox, inner);
                 box.appendChild(wrap);
             });
-        }
-
-        function applyVars(text) {
-            const rType = document.querySelector('input[name="recipient_type"]:checked')?.value || 'group';
-            let targetName = 'أحمد';
-            let targetFullName = 'أحمد بن محمد';
-
-            if (rType === 'external') {
-                const extName = (document.getElementById('external_name')?.value || '').trim();
-                targetName = extName || 'ضيفنا العزيز';
-                targetFullName = extName || 'زائرنا الكريم';
-            }
-
-            let out = text.replaceAll('@{{name}}', targetName)
-                .replaceAll('@{{first_name}}', targetName)
-                .replaceAll('@{{full_name}}', targetFullName)
-                .replaceAll('@{{sender_name}}', senderName)
-                .replaceAll('{name}', targetName)
-                .replaceAll('{first_name}', targetName)
-                .replaceAll('{full_name}', targetFullName)
-                .replaceAll('{sender_name}', senderName)
-                .replaceAll(':name', targetName)
-                .replaceAll(':first_name', targetName)
-                .replaceAll(':full_name', targetFullName)
-                .replaceAll(':sender_name', senderName);
-
-            out = out.replace(/(مرحباً|أهلاً|عزيزي|عزيزتي|الغالي\/ة|الغالي|الغالية|حياك)\s+name\b/gu, '$1 ' + targetName);
-            out = out.replace(/\bname\b/gu, targetName);
-
-            document.querySelectorAll('.tpl-var').forEach(function (input) {
-                out = out.replaceAll(input.dataset.var, input.value || input.dataset.var);
-            });
-            return out;
-        }
-
-        function updatePreview() {
-            document.getElementById('simTitle').textContent = document.getElementById('title').value || 'تنبيه عائلي';
-            document.getElementById('simBody').textContent = applyVars(bodyEl.value || '');
-        }
-
-        const extNameInput = document.getElementById('external_name');
-        if (extNameInput) {
-            extNameInput.addEventListener('input', updatePreview);
         }
 
         templateSelect.addEventListener('change', function () {
@@ -907,19 +842,16 @@
             refreshImages();
             document.getElementById('template_key').value = key;
             syncTemplateVisualCards();
-            if (!key) { renderTemplateVars(bodyEl.value); updatePreview(); return; }
+            if (!key) { renderTemplateVars(bodyEl.value); return; }
             const tpl = templates.find(function (t) { return t.key === key; });
             if (!tpl) return;
             document.getElementById('title').value = tpl.title || '';
             bodyEl.value = tpl.body || '';
             renderTemplateVars(tpl.body || '', {});
-            updatePreview();
         });
 
-        document.getElementById('title').addEventListener('input', updatePreview);
         bodyEl.addEventListener('input', function () {
             renderTemplateVars(this.value);
-            updatePreview();
         });
         const previousValues = @json(old('template_vars', [])) || {};
         const currentRevision = getSelectedCreative()?.dataset.artworkRevision;

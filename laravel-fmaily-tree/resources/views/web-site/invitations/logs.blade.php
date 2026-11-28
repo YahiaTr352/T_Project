@@ -20,7 +20,7 @@
 @endsection
 
 @section('content')
-    <div class="space-y-5">
+    <div class="space-y-5 inv-member-page">
         {{-- البانر التعريفي --}}
         <section class="inv-hero">
             <img src="{{ asset('images/invitations/event-invitation.jpg') }}" alt="سجل الدعوات" class="inv-hero-img">
@@ -32,19 +32,13 @@
             </div>
         </section>
 
-        {{-- شريط التبديل بين الصادر والإشعارات والوارد --}}
-        <nav aria-label="سجل الدعوات" class="inv-card inv-log-tabs rounded-2xl p-1.5 grid grid-cols-3 gap-1.5">
+        {{-- شريط التبديل بين الصادر والوارد --}}
+        <nav aria-label="سجل الدعوات" class="inv-card inv-log-tabs rounded-2xl p-1.5 grid grid-cols-2 gap-1.5">
             <a href="{{ route('invitations.logs') }}" @if(!$incoming && !$inbox) aria-current="page" @endif
                 class="flex items-center justify-center gap-2 rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold transition {{ !$incoming && !$inbox ? 'inv-inset shadow-sm inv-text-primary' : 'inv-muted hover:opacity-80' }}"
                 style="{{ !$incoming && !$inbox ? 'background: var(--inv-surface-soft); border: 1px solid var(--inv-border-strong);' : '' }}">
                 <i class="fas fa-paper-plane text-xs" aria-hidden="true"></i>
                 <span>الصادر</span>
-            </a>
-            <a href="{{ route('invitations.logs', ['direction' => 'notifications']) }}" @if($inbox) aria-current="page" @endif
-                class="flex items-center justify-center gap-2 rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold transition {{ $inbox ? 'inv-inset shadow-sm inv-text-primary' : 'inv-muted hover:opacity-80' }}"
-                style="{{ $inbox ? 'background: var(--inv-surface-soft); border: 1px solid var(--inv-border-strong);' : '' }}">
-                <i class="fas fa-bell text-xs" aria-hidden="true"></i>
-                <span>الإشعارات</span>
             </a>
             <a href="{{ route('invitations.logs', ['direction' => 'incoming']) }}" @if($incoming) aria-current="page" @endif
                 class="flex items-center justify-center gap-2 rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold transition {{ $incoming ? 'inv-inset shadow-sm inv-text-primary' : 'inv-muted hover:opacity-80' }}"

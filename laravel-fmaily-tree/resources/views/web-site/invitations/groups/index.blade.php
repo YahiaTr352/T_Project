@@ -3,7 +3,7 @@
 @section('title', 'مجموعات الدعوات')
 
 @section('content')
-    <div class="space-y-5">
+    <div class="space-y-5 inv-member-page">
         {{-- البانر التعريفي --}}
         <section class="inv-hero">
             <img src="{{ asset('images/invitations/reminder.jpg') }}" alt="مجموعات الدعوات" class="inv-hero-img">
