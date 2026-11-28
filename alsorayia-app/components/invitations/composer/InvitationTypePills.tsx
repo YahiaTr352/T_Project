@@ -1,29 +1,25 @@
 import { cardShadowStyle, getTemplateVisualMeta, type InvitationPalette } from '@/components/invitations/invitationTheme';
 import { ThemedText } from '@/components/themed-text';
 import type { InvitationTemplate } from '@/lib/api/invitations';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { composerStyles } from './composerStyles';
 
 const PILL_RADIUS = 18;
 const PLACEHOLDER_WIDTHS = [78, 84, 98, 82];
-const gradientDirection = { start: { x: 0, y: 0.65 }, end: { x: 1, y: 0.35 } };
 
 export function InvitationTypeSkeleton({ palette }: { palette: InvitationPalette }) {
-  const colors = palette.isDark
-    ? [palette.surface, palette.surfaceSoft] as const
-    : [palette.border, palette.surfaceAlt] as const;
+  const backgroundColor = palette.isDark ? palette.surfaceSoft : palette.border;
 
   return (
     <View accessible accessibilityLabel="جارٍ تحميل أنواع الدعوات" accessibilityState={{ busy: true }}>
       <View style={composerStyles.visualCardsRow}>
         {PLACEHOLDER_WIDTHS.map((width) => (
-          <LinearGradient key={width} colors={colors} {...gradientDirection} style={styles.cardPlaceholder} />
+          <View key={width} style={[styles.cardPlaceholder, { backgroundColor }]} />
         ))}
       </View>
       <View style={styles.row}>
         {PLACEHOLDER_WIDTHS.map((width) => (
-          <LinearGradient key={width} colors={colors} {...gradientDirection} style={[styles.pillPlaceholder, { width }]} />
+          <View key={width} style={[styles.pillPlaceholder, { width, backgroundColor }]} />
         ))}
       </View>
     </View>
@@ -54,18 +50,10 @@ export function InvitationTypePills({ templates, selectedKey, palette, onSelect 
               cardShadowStyle(palette),
               {
                 borderColor: selected ? palette.primary : palette.border,
-                backgroundColor: palette.surface,
+                backgroundColor: selected ? palette.surfaceSoft : palette.surface,
                 opacity: pressed ? 0.82 : 1,
               },
             ]}>
-            {selected && (
-              <LinearGradient
-                pointerEvents="none"
-                colors={[palette.pillBg, palette.surfaceSoft]}
-                {...gradientDirection}
-                style={[StyleSheet.absoluteFill, styles.pillBackground]}
-              />
-            )}
             <View style={[styles.dot, { backgroundColor: dotColor }]} />
             <ThemedText style={[styles.label, { color: selected ? palette.pillText : palette.textSecondary }]}>
               {template.name}
@@ -90,7 +78,6 @@ const styles = StyleSheet.create({
     borderRadius: PILL_RADIUS,
     borderWidth: 1,
   },
-  pillBackground: { borderRadius: PILL_RADIUS, overflow: 'hidden' },
   dot: { width: 6, height: 6, borderRadius: 3 },
   label: { fontFamily: 'Tajawal-Bold', fontSize: 12.5 },
 });

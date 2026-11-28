@@ -56,7 +56,7 @@
     }
     .inv-type-pill.is-active {
         border-color: var(--inv-primary);
-        background: linear-gradient(105deg, var(--inv-pill-bg), var(--inv-surface-soft)) var(--inv-surface);
+        background: var(--inv-surface-soft);
         color: var(--inv-pill-text);
     }
     .inv-format-pill {
