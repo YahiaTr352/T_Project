@@ -102,6 +102,33 @@ class InvitationWebTest extends TestCase
         $this->assertStringContainsString('أهلاً الضيف التجريبي في القاعة', $preview);
     }
 
+    public function test_member_pages_share_the_responsive_invitation_ui_without_deliveries(): void
+    {
+        Queue::fake();
+        Http::fake();
+        $person = Person::factory()->createQuietly(['birth_date' => '1990-01-01', 'death_date' => null]);
+        $group = NotificationGroup::create(['person_id' => $person->id, 'name' => 'مجموعة للمعاينة']);
+
+        $this->actingAsIdentity($person)->get('/invitations/send')->assertOk()
+            ->assertSee('css/invitations/member-ui.css', false)
+            ->assertSee('class="inv-choice-grid"', false)
+            ->assertSee('class="inv-recipient-tabs"', false)
+            ->assertSee('class="inv-dialog inv-gallery"', false)
+            ->assertSee('id="creativeLoading"', false)
+            ->assertSee('id="invitationPreviewLoading"', false)
+            ->assertSee('id="invImageViewer"', false)
+            ->assertDontSee('data-insert-token=', false);
+        $this->get('/invitations/groups/'.$group->id.'/edit')->assertOk()
+            ->assertSee('data-sheet-title="تعديل المجموعة"', false);
+        $this->get('/invitations/logs')->assertOk()->assertSee('id="invLogDialog"', false);
+        $this->get('/invitations/creatives')->assertOk()
+            ->assertSee('images/invitations/creative-space-banner.jpg', false)
+            ->assertSee('inv-creative-columns', false);
+
+        Queue::assertNothingPushed();
+        Http::assertNothingSent();
+    }
+
     public function test_identity_can_open_dashboard_and_create_group(): void
     {
         $me = Person::factory()->create(['first_name' => 'سعد', 'gender' => 'male', 'death_date' => null]);

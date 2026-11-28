@@ -12,7 +12,8 @@
             </div>
         </section>
 
-        <form action="{{ route('invitations.groups.store') }}" method="POST" class="space-y-5">
+        <form action="{{ route('invitations.groups.store') }}" method="POST" class="space-y-5 inv-group-form"
+            data-sheet-title="مجموعة جديدة" data-close-url="{{ route('invitations.groups.index') }}">
             @csrf
             <div class="inv-card rounded-3xl p-5 sm:p-6 space-y-4">
                 <div class="inv-section-heading">

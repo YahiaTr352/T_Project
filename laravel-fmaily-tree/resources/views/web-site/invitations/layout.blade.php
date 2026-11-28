@@ -20,12 +20,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;900&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     @include('web-site.invitations.partials.theme-styles')
+    <link rel="stylesheet" href="{{ asset('css/invitations/member-ui.css') }}?v={{ filemtime(public_path('css/invitations/member-ui.css')) }}">
     @yield('head')
 </head>
 <body class="inv-body antialiased">
     @include('partials.main-header')
 
-    <div class="py-6 sm:py-8 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
+    <main class="inv-workspace py-6 sm:py-8 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
         {{-- الهيدر الموحد لصفحات الدعوات مع زر الوضع الليلي والشعار --}}
         <header class="flex items-center justify-between gap-3 mb-5">
             <div class="flex items-center gap-3">
@@ -78,9 +79,10 @@
         @endif
 
         @yield('content')
-    </div>
+    </main>
 
-    @include('web-site.partials.universal-image-viewer')
+    @include('web-site.invitations.partials.member-dialogs')
+    <script src="{{ asset('js/invitations/member-ui.js') }}?v={{ filemtime(public_path('js/invitations/member-ui.js')) }}"></script>
 
     <script>
         (() => {

@@ -33,7 +33,7 @@
         </section>
 
         {{-- شريط التبديل بين الصادر والإشعارات والوارد --}}
-        <nav aria-label="سجل الدعوات" class="inv-card rounded-2xl p-1.5 grid grid-cols-3 gap-1.5">
+        <nav aria-label="سجل الدعوات" class="inv-card inv-log-tabs rounded-2xl p-1.5 grid grid-cols-3 gap-1.5">
             <a href="{{ route('invitations.logs') }}" @if(!$incoming && !$inbox) aria-current="page" @endif
                 class="flex items-center justify-center gap-2 rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold transition {{ !$incoming && !$inbox ? 'inv-inset shadow-sm inv-text-primary' : 'inv-muted hover:opacity-80' }}"
                 style="{{ !$incoming && !$inbox ? 'background: var(--inv-surface-soft); border: 1px solid var(--inv-border-strong);' : '' }}">
@@ -146,7 +146,8 @@
                             default            => ['inv-badge-neutral', 'fa-circle',         $notification->status_label],
                         };
                     @endphp
-                    <div class="inv-card rounded-3xl p-4 sm:p-5 log-item" data-invitation-font="{{ $fontFamily }}" data-invitation-weight="{{ $fontWeight }}">
+                    <details class="inv-card rounded-3xl p-4 sm:p-5 log-item" data-invitation-font="{{ $fontFamily }}" data-invitation-weight="{{ $fontWeight }}">
+                        <summary class="cursor-pointer list-none">
                         <div class="flex items-start justify-between gap-3.5">
                             <div class="flex items-start gap-3.5 flex-1 min-w-0">
                                 <div class="w-14 h-14 rounded-2xl inv-inset overflow-hidden shrink-0">
@@ -190,6 +191,13 @@
                             </div>
                         </div>
 
+                        <div class="mt-3 pt-2.5 border-t flex items-center justify-between text-xs" style="border-color: var(--inv-border)">
+                            <span class="inv-muted">اضغط لفتح تفاصيل الدعوة</span>
+                            <span class="font-bold inv-text-primary">عرض <i class="fas fa-chevron-left text-[10px]" aria-hidden="true"></i></span>
+                        </div>
+                        </summary>
+                        <p class="invitation-log-text inv-preview-message mt-4">{{ $notification->display_body }}</p>
+                        @include('web-site.invitations.partials.log-media')
                         @if($notification->status === 'pending_approval')
                             <div class="mt-3 p-3 inv-badge-warning rounded-2xl text-xs flex items-center gap-2 font-medium">
                                 <i class="fas fa-info-circle text-sm shrink-0" aria-hidden="true"></i>
@@ -231,7 +239,7 @@
                                 </div>
                             </div>
                         @endif
-                    </div>
+                    </details>
                 @endforeach
             </div>
 

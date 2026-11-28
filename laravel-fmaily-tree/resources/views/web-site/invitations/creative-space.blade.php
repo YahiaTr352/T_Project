@@ -10,7 +10,7 @@
     <div class="inv-creative-page space-y-6">
         {{-- البانر التعريفي --}}
         <section class="inv-hero">
-            <img src="{{ asset('images/invitations/greeting.jpg') }}" alt="مساحة إبداع" class="inv-hero-img">
+            <img src="{{ asset('images/invitations/creative-space-banner.jpg') }}" alt="مساحة إبداع" class="inv-hero-img">
             <div class="inv-hero-overlay">
                 <h2 class="text-xl sm:text-2xl font-extrabold text-white">مساحة إبداع</h2>
                 <p class="text-xs sm:text-sm text-emerald-50/90 mt-1 font-medium">قدّم تصميمك ليُعتمد في قوالب العائلة</p>
@@ -28,6 +28,7 @@
             </p>
         @endforeach
 
+        <div class="inv-creative-columns">
         <form action="{{ route('invitations.creatives.submit', absolute: false) }}" method="POST" enctype="multipart/form-data"
             class="inv-card space-y-5 rounded-3xl p-5 sm:p-6" id="creativeSubmission"
             data-preview-url="{{ route('invitations.creatives.fields.preview', absolute: false) }}">
@@ -47,7 +48,7 @@
                         <option value="{{ $tpl['key'] }}" @selected(old('invitation_type') === $tpl['key'])>{{ $tpl['name'] }}</option>
                     @endforeach
                 </select>
-                <div class="flex flex-wrap gap-2" id="submissionTypePills">
+                <div class="flex flex-wrap gap-2 inv-compact-types" id="submissionTypePills">
                     @foreach ($templates as $tpl)
                         @php $isSelected = old('invitation_type') === $tpl['key']; @endphp
                         <button type="button" data-type-pill="{{ $tpl['key'] }}"
@@ -106,7 +107,7 @@
                 @endif
             </div>
 
-            <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div class="space-y-3 inv-my-designs">
                 @php $typeNames = array_column($templates, 'name', 'key'); @endphp
                 @forelse ($myCreatives as $design)
                     @php
@@ -118,7 +119,7 @@
                         };
                     @endphp
                     <article class="inv-card rounded-2xl p-4 flex flex-col gap-3"
-                        style="{{ $isRejected ? 'background: var(--inv-danger-bg); border-color: var(--inv-danger-border);' : '' }}">
+                        style="{{ $isRejected ? 'border-color: var(--inv-danger-border);' : '' }}">
                         <div class="flex items-center gap-3">
                             @if ($design->image_path)
                                 <div class="w-16 h-16 rounded-xl inv-inset overflow-hidden shrink-0 flex items-center justify-center">
@@ -174,6 +175,7 @@
                 <div class="mt-4">{{ $myCreatives->links() }}</div>
             @endif
         </section>
+        </div>
     </div>
 @endsection
 

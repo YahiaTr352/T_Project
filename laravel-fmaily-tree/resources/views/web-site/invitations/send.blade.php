@@ -107,7 +107,7 @@
         class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         @csrf
 
-        <div class="lg:col-span-8 space-y-5">
+        <div class="lg:col-span-8 space-y-5 inv-composer-panel">
             {{-- ١. نوع الدعوة --}}
             <section class="space-y-3">
                 <div class="inv-section-heading">
@@ -189,11 +189,6 @@
                         </div>
                         <textarea name="body" id="body" rows="6" aria-label="نص الرسالة" placeholder="اكتب نص الدعوة (اختياري عند اختيار صورة)"
                             class="invitation-typed-text inv-input w-full px-4 py-3 text-sm sm:text-base">{{ old('body') }}</textarea>
-                        <div class="flex flex-wrap gap-1.5 mt-2">
-                            @foreach(['{name}', '{full_name}', '{sender_name}'] as $tok)
-                                <button type="button" data-insert-token="{{ $tok }}" class="inv-pill cursor-pointer">{{ $tok }}</button>
-                            @endforeach
-                        </div>
                     </div>
                 </div>
             </section>
@@ -223,13 +218,13 @@
                 <input type="hidden" name="background_id" id="background_id" value="{{ old('background_id') }}">
 
                 <button type="button" id="creativeOpen" aria-haspopup="dialog" aria-controls="creativeDialog" style="display:none"
-                    class="inv-btn-primary w-full flex items-center gap-3 p-4 text-right cursor-pointer">
+                    class="inv-design-entry cursor-pointer">
                     <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
                         <i class="fas fa-palette text-lg text-white" aria-hidden="true"></i>
                     </span>
                     <span class="flex-1">
                         <span class="block font-extrabold text-sm">قوالب الصور</span>
-                        <span id="creativeSelectionLabel" class="block text-xs text-emerald-50/90 mt-0.5">اختر قالبًا للدعوة</span>
+                        <span id="creativeSelectionLabel" class="block text-xs mt-0.5">اختر قالبًا للدعوة</span>
                     </span>
                     <i class="fas fa-chevron-left text-sm" aria-hidden="true"></i>
                 </button>
@@ -243,14 +238,18 @@
                 </div>
 
                 <dialog id="creativeDialog" aria-labelledby="creativeDialogTitle" dir="rtl"
-                    class="inv-dialog rounded-3xl p-6 shadow-2xl m-auto" style="width:min(92vw,720px);max-height:85vh;overflow:auto">
-                    <div class="flex items-center justify-between gap-4 mb-3">
+                    class="inv-dialog inv-gallery">
+                    <header class="inv-dialog-header">
                         <h3 id="creativeDialogTitle" class="font-extrabold text-xl" style="color: var(--inv-text)">قوالب الصور</h3>
                         <button type="button" id="creativeClose" aria-label="إغلاق قوالب الصور"
                             class="px-3.5 py-2 rounded-xl inv-inset text-xs font-bold cursor-pointer">إغلاق</button>
-                    </div>
+                    </header>
+                    <div class="inv-gallery-body">
                     <p id="creativeLibraryLabel" class="text-sm inv-muted mb-4"></p>
-                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div id="creativeLoading" class="inv-gallery-grid" role="status" aria-label="جارٍ تحميل قوالب الصور" hidden>
+                        @for ($i = 0; $i < 8; $i++)<div class="inv-skeleton inv-gallery-loading" aria-hidden="true"></div>@endfor
+                    </div>
+                    <div id="creativeGrid" class="inv-gallery-grid">
                         @foreach($creatives as $creative)
                             <div class="creative-card rounded-2xl inv-inset p-2" data-gallery-card hidden>
                                 <button type="button" class="creative-pick w-full rounded-xl border-2 border-transparent p-1 cursor-pointer"
@@ -269,19 +268,22 @@
                                     <img data-gallery-image="{{ route('invitations.creatives.preview-image', $creative->id, absolute: false) }}" alt="" class="w-full h-36 object-contain rounded-lg">
                                     <span class="block mt-1 text-xs font-bold" style="color: var(--inv-text)">{{ $creative->name }}</span>
                                 </button>
-                                <button type="button" data-gallery-zoom class="mt-1.5 w-full rounded-xl inv-card py-2 text-xs font-bold inv-text-primary cursor-pointer"
-                                    aria-label="معاينة {{ $creative->name }}">معاينة الصورة</button>
+                                <button type="button" data-gallery-zoom aria-label="معاينة {{ $creative->name }}"><i class="fas fa-expand-alt" aria-hidden="true"></i></button>
                             </div>
                         @endforeach
                     </div>
-                    <p id="creativeEmpty" class="text-xs inv-muted mt-2"></p>
-                    <button type="button" id="creativeConfirm" disabled class="inv-btn-primary mt-4 px-5 py-2.5 text-sm cursor-pointer">استخدام القالب</button>
+                    <p id="creativeEmpty" class="inv-gallery-empty" role="status"></p>
+                    </div>
+                    <footer class="inv-dialog-footer">
+                        <button type="button" id="creativeConfirm" disabled class="inv-btn-primary px-5 py-2.5 text-sm cursor-pointer">تأكيد الاختيار</button>
+                        <button type="button" data-inv-close class="inv-btn-outline px-4">إلغاء</button>
+                    </footer>
                 </dialog>
 
                 <dialog id="preparedArtworkDialog" aria-labelledby="preparedArtworkTitle" dir="rtl"
                     data-preview-url="{{ route('invitations.preview-artwork', absolute: false) }}"
                     data-svg-fonts="{{ asset('fonts') }}"
-                    class="inv-dialog rounded-3xl p-5 shadow-2xl m-auto" style="width:min(94vw,680px);max-height:90vh;overflow:auto">
+                    class="inv-dialog inv-sheet p-5 shadow-2xl">
                     <div class="flex items-center justify-between gap-3 mb-3">
                         <h3 id="preparedArtworkTitle" class="font-extrabold text-xl" style="color: var(--inv-text)">تعديل كتابة القالب</h3>
                         <button type="button" id="preparedArtworkCancel" class="rounded-xl inv-inset px-3.5 py-2 text-xs font-bold cursor-pointer">إلغاء</button>
@@ -318,9 +320,9 @@
                     </details>
                 @endif
 
-                <div class="pt-2 border-t" style="border-color: var(--inv-border);">
-                    <label for="media" class="block font-bold text-xs inv-muted mb-2">مرفق اختياري من جهازك (صورة / فيديو / صوت)</label>
-                    <div class="rounded-2xl p-4 text-center" style="background: var(--inv-surface-soft); border: 1.5px dashed var(--inv-border-strong);">
+                <div class="inv-attachment">
+                    <label for="media" class="inv-attachment-label"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i><span><strong class="block text-sm">صورة مع الرسالة</strong><span class="block text-xs inv-muted mt-1">اختر مرفقًا من جهازك · صورة أو فيديو أو صوت</span></span></label>
+                    <div>
                         <input type="file" id="media" name="media" accept="image/*,video/*,audio/*" class="w-full text-xs inv-text-sec cursor-pointer">
                         <input type="hidden" name="media_type" id="media_type" value="">
                     </div>
@@ -332,18 +334,20 @@
                 <div class="inv-section-heading">
                     <span class="inv-section-title"><span class="inv-dot"></span>قنوات الإرسال</span>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <label class="relative flex items-center justify-center gap-3 p-4 rounded-2xl inv-inset cursor-pointer hover:opacity-90 transition" style="border-color: rgba(37, 211, 102, 0.45);">
+                <div class="inv-choice-grid">
+                    <label class="inv-channel">
                         <input type="checkbox" name="channels[]" value="whatsapp" @checked(in_array('whatsapp', (array) old('channels', ['whatsapp']), true)) class="w-5 h-5 accent-emerald-600">
                         <i class="fab fa-whatsapp text-2xl text-emerald-500" aria-hidden="true"></i>
                         <span class="font-extrabold text-sm" style="color: var(--inv-text)">واتساب</span>
+                        <span class="text-xs inv-muted">رسالة على واتساب</span>
                     </label>
-                    <label class="relative flex items-center justify-center gap-3 p-4 rounded-2xl inv-inset cursor-pointer hover:opacity-90 transition" style="border-color: rgba(59, 130, 246, 0.45);">
+                    <label class="inv-channel">
                         <input type="checkbox" name="channels[]" value="push" @checked(in_array('push', (array) old('channels', ['whatsapp']), true)) class="w-5 h-5 accent-blue-600">
                         <i class="fas fa-bell text-2xl text-blue-500" aria-hidden="true"></i>
-                        <div class="text-right">
+                        <div class="text-center">
                             <span class="font-extrabold text-sm block" style="color: var(--inv-text)">إشعار التطبيق</span>
                             <span id="pushChannelHint" class="text-[11px] inv-muted block"></span>
+                            <span class="text-xs inv-muted">داخل التطبيق</span>
                         </div>
                     </label>
                 </div>
@@ -354,21 +358,18 @@
                 <div class="inv-section-heading">
                     <span class="inv-section-title"><span class="inv-dot"></span>المستلمون</span>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
-                    <label class="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl inv-inset cursor-pointer transition">
-                        <input type="radio" name="recipient_type" value="group" @checked(old('recipient_type', 'persons') === 'group') class="accent-emerald-600">
-                        <span class="font-bold text-sm" style="color: var(--inv-text)">مجموعة جاهزة</span>
-                    </label>
-                    <label class="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl inv-inset cursor-pointer transition">
+                <div class="inv-recipient-tabs">
+                    <label>
                         <input type="radio" name="recipient_type" value="persons" @checked(old('recipient_type', 'persons') === 'persons') class="accent-emerald-600">
-                        <span class="font-bold text-sm" style="color: var(--inv-text)">أشخاص من الشجرة</span>
+                        <i class="fas fa-user" aria-hidden="true"></i><span>أشخاص</span>
                     </label>
-                    <label class="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl inv-inset cursor-pointer transition">
+                    <label>
+                        <input type="radio" name="recipient_type" value="group" @checked(old('recipient_type', 'persons') === 'group') class="accent-emerald-600">
+                        <i class="fas fa-users" aria-hidden="true"></i><span>مجموعة</span>
+                    </label>
+                    <label>
                         <input type="radio" name="recipient_type" value="external" @checked(old('recipient_type', 'persons') === 'external') class="accent-emerald-600">
-                        <span class="font-bold text-sm flex items-center gap-1.5" style="color: var(--inv-text)">
-                            <i class="fab fa-whatsapp text-emerald-500" aria-hidden="true"></i>
-                            شخص من خارج العائلة
-                        </span>
+                        <i class="fas fa-globe" aria-hidden="true"></i><span>خارج العائلة</span>
                     </label>
                 </div>
 
@@ -465,8 +466,8 @@
                 <div class="inv-section-heading mb-3">
                     <span class="inv-section-title"><span class="inv-dot"></span>معاينة مباشرة</span>
                 </div>
-                <div class="rounded-2xl p-4 min-h-[280px] border" style="background: linear-gradient(155deg, #0b3a27 0%, #072519 100%); border-color: rgba(52, 211, 153, 0.25);">
-                    <img id="simBg" class="hidden w-full rounded-xl mb-3 max-h-56 object-contain" alt="">
+                <div class="inv-live-card">
+                    <img id="simBg" data-zoomable tabindex="0" class="hidden w-full rounded-xl mb-3 max-h-56 object-contain" alt="معاينة صورة الدعوة">
                     <p id="simTitle" class="invitation-typed-text text-base mb-2 text-white">تنبيه عائلي</p>
                     <p id="simBody" class="invitation-typed-text text-sm whitespace-pre-wrap text-emerald-100/90 leading-relaxed">السلام عليكم...</p>
                 </div>
@@ -475,23 +476,24 @@
     </form>
 
     <dialog id="invitationPreviewDialog" aria-labelledby="invitationPreviewTitle" dir="rtl"
-        class="inv-dialog m-auto w-11/12 max-w-2xl rounded-3xl p-5 shadow-2xl">
-        <h2 id="invitationPreviewTitle" class="mb-3 text-xl font-extrabold" style="color: var(--inv-text)">معاينة الدعوة</h2>
-        <img id="invitationPreviewArtwork" class="mx-auto max-h-[50vh] max-w-full rounded-2xl object-contain" alt="صورة معاينة الدعوة" hidden>
+        class="inv-dialog inv-sheet">
+        <header class="inv-dialog-header">
+            <h2 id="invitationPreviewTitle"><i class="fas fa-eye inv-text-primary ml-2" aria-hidden="true"></i>معاينة الرسالة</h2>
+            <button type="button" data-inv-close class="inv-dialog-close" aria-label="إغلاق المعاينة"><i class="fas fa-times" aria-hidden="true"></i></button>
+        </header>
+        <div class="inv-dialog-content">
+        <div id="invitationPreviewLoading" class="inv-loading-card" role="status" aria-label="جارٍ تجهيز معاينة الرسالة" hidden>
+            <div class="inv-skeleton" style="width:70%;height:1.4rem"></div>
+            <div class="inv-skeleton"></div><div class="inv-skeleton" style="width:90%"></div><div class="inv-skeleton" style="width:55%"></div>
+        </div>
+        <div id="invitationPreviewImageLoading" class="inv-skeleton mb-3" style="height:220px" role="status" aria-label="جارٍ تحميل صورة الدعوة" hidden></div>
+        <img id="invitationPreviewArtwork" data-zoomable tabindex="0" class="mx-auto max-h-[50vh] max-w-full rounded-2xl object-contain" alt="صورة معاينة الدعوة" hidden>
         <p id="invitationPreviewImageError" role="status" class="text-sm font-bold" style="color: var(--inv-danger-text)" hidden>تعذّر تحميل صورة المعاينة.</p>
-        <p id="invitationPreviewText" class="invitation-typed-text my-4 whitespace-pre-wrap break-words text-sm sm:text-base" style="color: var(--inv-text)"></p>
-        <form method="dialog"><button class="inv-btn-primary w-full p-3 text-sm cursor-pointer">إغلاق</button></form>
+        <p id="invitationPreviewText" class="invitation-typed-text inv-preview-message"></p>
+        </div>
+        <form method="dialog" class="inv-dialog-footer"><button class="inv-btn-primary">إغلاق</button></form>
     </dialog>
 
-    <dialog id="galleryPreviewDialog" aria-labelledby="galleryPreviewTitle" dir="rtl"
-        class="inv-dialog m-auto w-11/12 max-w-4xl rounded-3xl p-5 shadow-2xl">
-        <div class="mb-3 flex items-center justify-between gap-2">
-            <h2 id="galleryPreviewTitle" class="font-extrabold" style="color: var(--inv-text)">معاينة القالب</h2>
-            <form method="dialog"><button class="rounded-xl inv-inset px-3.5 py-2 text-xs font-bold cursor-pointer">إغلاق</button></form>
-        </div>
-        <img id="galleryPreviewArtwork" class="mx-auto max-h-[72vh] max-w-full rounded-2xl object-contain" alt="صورة القالب">
-        <a id="galleryOpenFull" target="_blank" rel="noopener" class="mt-3 inline-block text-sm font-bold inv-text-primary">عرض بالحجم الكامل</a>
-    </dialog>
 @endsection
 
 @section('scripts')
@@ -512,7 +514,6 @@
         const creativeCards = Array.from(creativeDialog.querySelectorAll('.creative-pick'));
         const creativeOpen = document.getElementById('creativeOpen');
         const creativeConfirm = document.getElementById('creativeConfirm');
-        const galleryPreview = document.getElementById('galleryPreviewDialog');
         const templateSelect = document.getElementById('template_select');
         const tplCards = Array.from(document.querySelectorAll('[data-tpl-card]'));
         let pendingCreative = null;
@@ -588,8 +589,8 @@
 
         creativeOpen.addEventListener('click', function () {
             pendingCreative = getSelectedCreative();
-            refreshGallery();
             creativeDialog.showModal();
+            refreshGallery();
         });
         document.getElementById('creativeClose').addEventListener('click', function () {
             creativeDialog.close();
@@ -599,15 +600,22 @@
             return creativeCards.find((button) => button.dataset.id === creativeInput.value);
         }
 
-        function refreshGallery() {
+        let galleryRequest = 0;
+        async function refreshGallery() {
+            const requestId = ++galleryRequest;
             const type = templateSelect.value;
             let count = 0;
+            const pendingImages = [];
             creativeCards.forEach((button) => {
                 const visible = button.dataset.type === type;
                 button.closest('[data-gallery-card]').hidden = !visible;
                 if (visible) {
                     count++;
                     const image = button.querySelector('[data-gallery-image]');
+                    if (!image.complete || !image.getAttribute('src')) pendingImages.push(new Promise((resolve) => {
+                        image.addEventListener('load', resolve, { once: true });
+                        image.addEventListener('error', resolve, { once: true });
+                    }));
                     if (!image.getAttribute('src')) image.src = image.dataset.galleryImage;
                 }
                 button.classList.toggle('ring-2', button === pendingCreative);
@@ -616,6 +624,12 @@
             document.getElementById('creativeEmpty').textContent = !count ? 'لا توجد قوالب معتمدة لهذا النوع من الدعوات.' : '';
             document.getElementById('creativeLibraryLabel').textContent = templates.find((item) => item.key === type)?.name || '';
             creativeConfirm.disabled = !pendingCreative;
+            document.getElementById('creativeLoading').hidden = pendingImages.length === 0;
+            document.getElementById('creativeGrid').hidden = pendingImages.length > 0;
+            await Promise.all(pendingImages);
+            if (requestId !== galleryRequest) return;
+            document.getElementById('creativeLoading').hidden = true;
+            document.getElementById('creativeGrid').hidden = false;
         }
 
         function selectedArtworkUrl() {
@@ -659,10 +673,7 @@
             });
             button.closest('[data-gallery-card]').querySelector('[data-gallery-zoom]').addEventListener('click', () => {
                 const url = button.querySelector('[data-gallery-image]').dataset.galleryImage;
-                document.getElementById('galleryPreviewTitle').textContent = button.dataset.name;
-                document.getElementById('galleryPreviewArtwork').src = url;
-                document.getElementById('galleryOpenFull').href = url;
-                galleryPreview.showModal();
+                window.InvitationUI.openImage(url, button.dataset.name);
             });
         });
         creativeConfirm.addEventListener('click', () => {
@@ -683,11 +694,19 @@
         const previewDialog = document.getElementById('invitationPreviewDialog');
         const dialogImage = document.getElementById('invitationPreviewArtwork');
         const imageError = document.getElementById('invitationPreviewImageError');
+        const previewLoading = document.getElementById('invitationPreviewLoading');
+        const imageLoading = document.getElementById('invitationPreviewImageLoading');
+        const previewText = document.getElementById('invitationPreviewText');
+        let previewRequest = 0;
+        previewDialog.addEventListener('close', () => { previewRequest++; previewButton.disabled = false; });
+        dialogImage.addEventListener('load', () => { imageLoading.hidden = true; dialogImage.hidden = false; });
         dialogImage.addEventListener('error', () => {
             dialogImage.hidden = true;
+            imageLoading.hidden = true;
             imageError.hidden = false;
         });
         previewButton.addEventListener('click', async function () {
+            const requestId = ++previewRequest;
             const data = new FormData();
             for (const [name, value] of new FormData(invitationForm)) {
                 if (name.startsWith('template_vars[') || ['_token', 'title', 'body', 'template_key', 'creative_id', 'creative_edit_source', 'svg_card', 'background_id', 'recipient_type'].includes(name)) {
@@ -701,27 +720,39 @@
             if (recipientType === 'external') data.set('external_name', invitationForm.elements.external_name.value);
             const fallback = selectedArtworkUrl();
             previewButton.disabled = true;
-            previewStatus.textContent = 'جارٍ تجهيز المعاينة…';
+            previewStatus.textContent = '';
+            previewLoading.hidden = false;
+            previewText.hidden = true;
+            dialogImage.hidden = true;
+            dialogImage.removeAttribute('src');
+            imageLoading.hidden = true;
+            imageError.hidden = true;
+            previewDialog.showModal();
             try {
                 const response = await fetch(@json(route('invitations.preview-message', absolute: false)), { method: 'POST', headers: { Accept: 'application/json' }, body: data });
                 const result = await response.json();
+                if (requestId !== previewRequest) return;
                 if (!response.ok) throw new Error(result.message || 'تعذّر تجهيز المعاينة.');
                 const artwork = result.web_card_image_url || fallback;
                 if (!artwork && !result.preview) {
                     previewStatus.textContent = 'أضف نص الدعوة أو اختر صورة للمعاينة.';
+                    previewDialog.close();
                     return;
                 }
                 imageError.hidden = true;
-                dialogImage.hidden = !artwork;
+                imageLoading.hidden = !artwork;
                 if (artwork) dialogImage.src = artwork;
                 else dialogImage.removeAttribute('src');
-                document.getElementById('invitationPreviewText').textContent = result.preview || '';
+                previewText.textContent = result.preview || '';
+                previewText.hidden = !result.preview;
+                previewLoading.hidden = true;
                 previewStatus.textContent = '';
-                previewDialog.showModal();
             } catch (error) {
+                if (requestId !== previewRequest) return;
+                previewDialog.close();
                 previewStatus.textContent = error.message || 'تعذّر تجهيز المعاينة.';
             } finally {
-                previewButton.disabled = false;
+                if (requestId === previewRequest) previewButton.disabled = false;
             }
         });
         document.querySelectorAll('.bg-pick').forEach(function (button) {
