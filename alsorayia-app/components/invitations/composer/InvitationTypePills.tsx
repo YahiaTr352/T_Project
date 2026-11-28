@@ -14,12 +14,17 @@ const DEFAULT_PILLS = [
   { key: 'urgent_alert', name: 'تنبيه عاجل' },
 ];
 
-function PillContents({ name, textColor, dotColor }: { name: string; textColor: string; dotColor: string }) {
+function PillContents({ name, textColor, dotColor, hidden = false }: {
+  name: string;
+  textColor: string;
+  dotColor: string;
+  hidden?: boolean;
+}) {
   return (
-    <>
+    <View style={[styles.pillContents, hidden && styles.hiddenContents]}>
       <View style={[styles.dot, { backgroundColor: dotColor }]} />
       <ThemedText style={[styles.label, { color: textColor }]}>{name}</ThemedText>
-    </>
+    </View>
   );
 }
 
@@ -51,7 +56,7 @@ export function InvitationTypeSkeleton({ palette, visualTemplates, pillTemplates
           <View style={styles.row}>
             {pills.map(({ key, name }) => (
               <View key={key} style={[styles.pill, shadow, placeholderColor]}>
-                <PillContents name={name} textColor="transparent" dotColor="transparent" />
+                <PillContents name={name} textColor={palette.textSecondary} dotColor={palette.primary} hidden />
               </View>
             ))}
           </View>
@@ -105,14 +110,13 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 14 },
   cardBorder: { borderWidth: 1 },
   pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: PILL_RADIUS,
     borderWidth: 1,
   },
+  pillContents: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hiddenContents: { opacity: 0 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   label: { fontFamily: 'Tajawal-Bold', fontSize: 12.5 },
 });
