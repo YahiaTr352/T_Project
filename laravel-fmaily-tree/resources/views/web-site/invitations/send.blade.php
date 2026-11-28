@@ -215,7 +215,7 @@
                 <span id="preparedArtworkPreview" hidden></span>
                 <input type="hidden" name="creative_edit_source" id="creativeArtworkSource"
                     value="{{ is_string(old('creative_edit_source')) ? old('creative_edit_source') : '' }}">
-                <input type="hidden" name="background_id" id="background_id" value="{{ old('background_id') }}">
+                <input type="hidden" name="background_id" id="background_id" value="">
 
                 <button type="button" id="creativeOpen" aria-haspopup="dialog" aria-controls="creativeDialog" style="display:none"
                     class="inv-design-entry cursor-pointer">
@@ -304,27 +304,20 @@
                         class="inv-btn-primary mt-4 px-5 py-2.5 text-sm cursor-pointer">تطبيق التعديلات</button>
                 </dialog>
 
-                @if($backgrounds->isNotEmpty())
-                    <details class="mt-2">
-                        <summary class="font-bold text-sm mb-2 cursor-pointer inv-text-sec">خلفيات عامة</summary>
-                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-2">
-                            @foreach($backgrounds as $bg)
-                                @php $backgroundUrl = filter_var($bg->image_path, FILTER_VALIDATE_URL) ? $bg->image_url : asset('storage/'.$bg->image_path); @endphp
-                                <button type="button" data-bg-id="{{ $bg->id }}" data-bg-url="{{ $backgroundUrl }}"
-                                    data-name="{{ $bg->name }}" aria-pressed="false"
-                                    class="bg-pick rounded-2xl overflow-hidden border-2 border-transparent inv-inset cursor-pointer" title="{{ $bg->name }}">
-                                    <img src="{{ $backgroundUrl }}" class="w-full h-36 object-contain" alt="{{ $bg->name }}">
-                                </button>
-                            @endforeach
-                        </div>
-                    </details>
-                @endif
-
                 <div class="inv-attachment">
+                    <input type="file" id="media" name="media" accept="image/*,video/*,audio/*" class="sr-only" aria-label="اختيار مرفق من جهازك">
+                    <input type="hidden" name="media_type" id="media_type" value="">
                     <label for="media" class="inv-attachment-label"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i><span><strong class="block text-sm">صورة مع الرسالة</strong><span class="block text-xs inv-muted mt-1">اختر مرفقًا من جهازك · صورة أو فيديو أو صوت</span></span></label>
-                    <div>
-                        <input type="file" id="media" name="media" accept="image/*,video/*,audio/*" class="w-full text-xs inv-text-sec cursor-pointer">
-                        <input type="hidden" name="media_type" id="media_type" value="">
+                    <div id="mediaSelection" class="inv-attachment-selection" hidden>
+                        <i id="mediaSelectionIcon" class="fas fa-image" aria-hidden="true"></i>
+                        <div class="min-w-0 flex-1" role="status">
+                            <p id="mediaFileName" class="text-sm font-bold break-words"></p>
+                            <p id="mediaFileSize" class="text-xs inv-muted mt-1"></p>
+                        </div>
+                        <button type="button" id="mediaRemove" class="inv-dialog-close" aria-label="إزالة المرفق"><i class="fas fa-times" aria-hidden="true"></i></button>
+                    </div>
+                    <div id="mediaImageFrame" class="inv-attachment-preview" hidden>
+                        <img id="mediaImage" alt="معاينة المرفق المختار" data-zoomable tabindex="0">
                     </div>
                 </div>
             </section>
@@ -645,7 +638,25 @@
             if (attachmentUrl) URL.revokeObjectURL(attachmentUrl);
             attachmentUrl = null;
             document.getElementById('media_type').value = '';
+            syncAttachmentDisplay();
         }
+        function syncAttachmentDisplay() {
+            const file = attachment.files[0];
+            document.getElementById('mediaSelection').hidden = !file;
+            document.getElementById('mediaFileName').textContent = file?.name || '';
+            document.getElementById('mediaFileSize').textContent = file
+                ? new Intl.NumberFormat('ar', { maximumFractionDigits: 1 }).format(file.size / (file.size >= 1048576 ? 1048576 : 1024)) + (file.size >= 1048576 ? ' ميغابايت' : ' كيلوبايت')
+                : '';
+            document.getElementById('mediaSelectionIcon').className = 'fas ' + ({ image: 'fa-image', video: 'fa-video', audio: 'fa-music' }[file?.type.split('/')[0]] || 'fa-file');
+            document.getElementById('mediaImageFrame').hidden = !attachmentUrl;
+            const image = document.getElementById('mediaImage');
+            if (attachmentUrl) image.src = attachmentUrl;
+            else image.removeAttribute('src');
+        }
+        document.getElementById('mediaRemove').addEventListener('click', () => {
+            clearAttachment();
+            refreshImages();
+        });
         creativeCards.forEach((button) => {
             button.addEventListener('click', () => {
                 pendingCreative = button;
@@ -756,6 +767,7 @@
             const file = attachment.files[0];
             attachmentUrl = file?.type.startsWith('image/') ? URL.createObjectURL(file) : null;
             document.getElementById('media_type').value = { image: 'image', video: 'video', audio: 'voice' }[file?.type.split('/')[0]] || '';
+            syncAttachmentDisplay();
             creativeInput.value = '';
             if (backgroundInput) backgroundInput.value = '';
             renderTemplateVars(bodyEl.value);
