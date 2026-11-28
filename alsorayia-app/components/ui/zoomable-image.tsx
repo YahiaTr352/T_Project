@@ -374,12 +374,14 @@ function ViewerPhoto({
   width,
   height,
   onZoomChange,
+  showZoomControls,
 }: {
   uri: string;
   headers?: ViewerImage['headers'];
   width: number;
   height: number;
   onZoomChange?: (scale: number) => void;
+  showZoomControls: boolean;
 }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -435,10 +437,12 @@ function ViewerPhoto({
         <View style={styles.viewerZoomBar} pointerEvents="box-none">
           <View style={styles.viewerZoomHint} pointerEvents="none">
             <Text style={styles.viewerZoomHintText}>
-              {scale > 1 ? `${Math.round(scale * 100)}% — اسحب للتحريك` : 'انقر مرتين للتكبير'}
+              {scale > 1
+                ? `${Math.round(scale * 100)}% — اسحب للتحريك`
+                : showZoomControls ? 'انقر مرتين للتكبير' : 'استخدم إصبعين للتكبير والتصغير'}
             </Text>
           </View>
-          <View style={styles.viewerZoomBtns}>
+          {showZoomControls ? <View style={styles.viewerZoomBtns}>
             <TouchableOpacity
               style={[styles.viewerZoomBtn, scale <= 1 && styles.viewerZoomBtnDisabled]}
               onPress={() => applyScale(scale - 0.5)}
@@ -460,7 +464,7 @@ function ViewerPhoto({
             >
               <Ionicons name="add" size={18} color="#fff" />
             </TouchableOpacity>
-          </View>
+          </View> : null}
         </View>
       ) : null}
     </View>
@@ -475,6 +479,7 @@ export interface ImageViewerModalProps {
   images: ViewerImage[];
   initialIndex?: number;
   showDownload?: boolean;
+  showZoomControls?: boolean;
   embedded?: boolean;
   onClose: () => void;
 }
@@ -484,6 +489,7 @@ export function ImageViewerModal({
   images,
   initialIndex = 0,
   showDownload = true,
+  showZoomControls = true,
   embedded = false,
   onClose,
 }: ImageViewerModalProps) {
@@ -618,6 +624,7 @@ export function ImageViewerModal({
               headers={current.headers}
               width={photoBox.w || SCREEN_W}
               height={photoBox.h}
+              showZoomControls={showZoomControls}
               onZoomChange={(s) => {
                 zoomScaleRef.current = s;
               }}

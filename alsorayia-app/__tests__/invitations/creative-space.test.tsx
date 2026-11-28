@@ -275,6 +275,7 @@ test('opens and closes the larger preview for the selected design', async () => 
   fireEvent.press(await screen.findByRole('button', { name: 'معاينة بطاقة تهنئة' }));
   expect(screen.getByLabelText('إغلاق')).toBeOnTheScreen();
   expect(screen.UNSAFE_getByType(ImageViewerModal).props.images).toEqual([{ uri: previewUrl, title: 'بطاقة تهنئة' }]);
+  expect(screen.UNSAFE_getByType(ImageViewerModal).props.showZoomControls).toBe(false);
   expect(screen.getAllByText('بطاقة تهنئة')).toHaveLength(2);
   expect(screen.getAllByText('بطاقة زفاف')).toHaveLength(1);
   fireEvent.press(screen.getByLabelText('إغلاق'));

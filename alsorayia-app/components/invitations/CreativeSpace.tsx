@@ -475,7 +475,7 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
       })}
 
       {previewImage ? (
-        <ImageViewerModal visible images={[previewImage]} showDownload={false} onClose={() => setPreviewImage(null)} />
+        <ImageViewerModal visible images={[previewImage]} showDownload={false} showZoomControls={false} onClose={() => setPreviewImage(null)} />
       ) : null}
 
       {editorOpen && artwork ? (
