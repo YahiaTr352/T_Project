@@ -36,11 +36,7 @@ export function InvitationTypeSkeleton({ palette, visualTemplates, pillTemplates
   const hasTemplates = visualTemplates.length > 0 || pillTemplates.length > 0;
   const visualKeys = hasTemplates ? visualTemplates.map(({ key }) => key) : DEFAULT_VISUAL_KEYS;
   const pills = hasTemplates ? pillTemplates : DEFAULT_PILLS;
-  const placeholderColor = {
-    backgroundColor: palette.isDark ? palette.surfaceSoft : palette.border,
-    borderColor: palette.border,
-  };
-  const shadow = cardShadowStyle(palette);
+  const backgroundColor = palette.isDark ? palette.surfaceSoft : palette.border;
 
   return (
     <View accessible accessibilityLabel="جارٍ تحميل أنواع الدعوات" accessibilityState={{ busy: true }}>
@@ -48,14 +44,14 @@ export function InvitationTypeSkeleton({ palette, visualTemplates, pillTemplates
         {visualKeys.length > 0 && (
           <View style={composerStyles.visualCardsRow}>
             {visualKeys.map((key) => (
-              <View key={key} style={[composerStyles.visualCard, shadow, placeholderColor, styles.cardBorder]} />
+              <View key={key} style={[composerStyles.visualCard, { backgroundColor }]} />
             ))}
           </View>
         )}
         {pills.length > 0 && (
           <View style={styles.row}>
             {pills.map(({ key, name }) => (
-              <View key={key} style={[styles.pill, shadow, placeholderColor]}>
+              <View key={key} style={[styles.pill, { backgroundColor, borderColor: backgroundColor }]}>
                 <PillContents name={name} textColor={palette.textSecondary} dotColor={palette.primary} hidden />
               </View>
             ))}
@@ -108,7 +104,6 @@ export function InvitationTypePills({ templates, selectedKey, palette, onSelect 
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 14 },
-  cardBorder: { borderWidth: 1 },
   pill: {
     paddingHorizontal: 12,
     paddingVertical: 7,
