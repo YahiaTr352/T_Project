@@ -4,26 +4,26 @@
 
 @section('content')
     <div class="space-y-5 inv-member-page">
-        <div class="inv-groups-header flex flex-col gap-5">
-            <section class="inv-hero">
-                <img src="{{ asset('images/invitations/reminder.jpg') }}" alt="" class="inv-hero-img">
-                <div class="inv-hero-overlay">
-                    <h2 class="text-xl sm:text-2xl font-extrabold text-white">مجموعات الدعوات</h2>
-                    <p class="text-xs sm:text-sm text-emerald-50/90 mt-1 font-medium">أنشئ قوائم عائلية لإرسال الدعوات بسرعة</p>
-                </div>
-            </section>
-
-            <div class="inv-groups-toolbar flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <a href="{{ route('invitations.groups.create') }}"
-                   class="inv-btn-primary w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 text-base">
-                    <i class="fas fa-plus" aria-hidden="true"></i>
-                    <span>مجموعة جديدة</span>
-                </a>
+        {{-- البانر التعريفي --}}
+        <section class="inv-hero">
+            <img src="{{ asset('images/invitations/reminder.jpg') }}" alt="مجموعات الدعوات" class="inv-hero-img">
+            <div class="inv-hero-overlay">
+                <h2 class="text-xl sm:text-2xl font-extrabold text-white">مجموعات الدعوات</h2>
+                <p class="text-xs sm:text-sm text-emerald-50/90 mt-1 font-medium">أنشئ قوائم عائلية لإرسال الدعوات بسرعة</p>
             </div>
+        </section>
+
+        {{-- زر إنشاء مجموعة جديدة --}}
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <a href="{{ route('invitations.groups.create') }}"
+               class="inv-btn-primary w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 text-base">
+                <i class="fas fa-plus" aria-hidden="true"></i>
+                <span>مجموعة جديدة</span>
+            </a>
         </div>
 
         {{-- قائمة المجموعات --}}
-        <div class="inv-groups-grid grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             @forelse($groups as $group)
                 @php
                     $persons = $group->relationLoaded('persons') ? $group->persons : collect();
@@ -32,12 +32,13 @@
                     $tones = ['#0b4d31', '#157347', '#269b5d'];
                     $countWord = ($group->persons_count >= 3 && $group->persons_count <= 10) ? 'أعضاء' : 'عضو';
                 @endphp
-                <div class="inv-group-card inv-card rounded-3xl p-4 sm:p-5 transition">
-                    <div class="inv-group-card-header flex items-center justify-between gap-3">
-                        <div class="inv-group-identity flex items-center gap-3 min-w-0 flex-1">
+                <div class="inv-card rounded-3xl p-4 sm:p-5 transition">
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
                             {{-- تكديس الحروف / الأعضاء --}}
-                            <div class="inv-group-avatars flex items-center shrink-0" aria-hidden="true">
-                                <span class="inv-group-monogram w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm border-2 z-30">
+                            <div class="flex items-center shrink-0">
+                                <span class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm border-2 z-30"
+                                      style="background: var(--inv-primary-dark); border-color: var(--inv-surface);">
                                     {{ mb_substr(trim($group->name), 0, 1) ?: 'ع' }}
                                 </span>
                                 @foreach($previewPersons as $idx => $member)
@@ -55,23 +56,19 @@
                             </div>
 
                             <div class="min-w-0 flex-1">
-                                <h3 class="inv-group-name text-base font-extrabold truncate" style="color: var(--inv-text)">{{ $group->name }}</h3>
-                                <p class="inv-group-meta text-xs inv-muted truncate mt-0.5 font-medium">
-                                    <span class="inv-group-count">{{ $group->persons_count }} {{ $countWord }}</span>
-                                    @if($group->description)
-                                        <span class="lg:hidden" aria-hidden="true"> · </span>
-                                        <span class="inv-group-description">{{ $group->description }}</span>
-                                    @endif
+                                <h3 class="text-base font-extrabold truncate" style="color: var(--inv-text)">{{ $group->name }}</h3>
+                                <p class="text-xs inv-muted truncate mt-0.5 font-medium">
+                                    {{ $group->persons_count }} {{ $countWord }}
+                                    @if($group->description) · {{ $group->description }} @endif
                                 </p>
                             </div>
                         </div>
 
-                        <div class="inv-group-actions flex items-center gap-2 shrink-0">
+                        <div class="flex items-center gap-2 shrink-0">
                             <a href="{{ route('invitations.groups.edit', $group) }}"
                                aria-label="تعديل {{ $group->name }}"
-                               class="inv-group-edit w-9 h-9 rounded-xl inv-inset flex items-center justify-center inv-text-primary hover:opacity-80 transition">
+                               class="w-9 h-9 rounded-xl inv-inset flex items-center justify-center inv-text-primary hover:opacity-80 transition">
                                 <i class="fas fa-pen text-xs" aria-hidden="true"></i>
-                                <span class="hidden lg:inline">تعديل</span>
                             </a>
                             <form action="{{ route('invitations.groups.destroy', $group) }}" method="POST" onsubmit="return confirm('حذف هذه المجموعة؟')">
                                 @csrf @method('DELETE')
@@ -114,13 +111,13 @@
                     @endif
                 </div>
             @empty
-                <div class="inv-groups-empty md:col-span-2 inv-card rounded-3xl p-10 text-center">
+                <div class="md:col-span-2 inv-card rounded-3xl p-10 text-center">
                     <div class="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center" style="background: var(--inv-surface-soft)">
                         <i class="fas fa-users text-2xl inv-text-primary" aria-hidden="true"></i>
                     </div>
                     <h3 class="text-lg font-extrabold mb-1" style="color: var(--inv-text)">لا توجد مجموعات بعد</h3>
-                    <p class="text-sm inv-muted mb-5 lg:mb-0">أنشئ مجموعة لإرسال الدعوات بسرعة لأفراد العائلة.</p>
-                    <a href="{{ route('invitations.groups.create') }}" class="inv-btn-primary inline-flex items-center gap-2 px-6 py-3 text-sm lg:hidden">
+                    <p class="text-sm inv-muted mb-5">أنشئ مجموعة لإرسال الدعوات بسرعة لأفراد العائلة.</p>
+                    <a href="{{ route('invitations.groups.create') }}" class="inv-btn-primary inline-flex items-center gap-2 px-6 py-3 text-sm">
                         <i class="fas fa-plus" aria-hidden="true"></i>
                         إنشاء مجموعة
                     </a>
