@@ -528,7 +528,7 @@ export function InvitationComposer({
         />
 
         {templatesLoading ? (
-          <InvitationTypeSkeleton palette={palette} />
+          <InvitationTypeSkeleton palette={palette} visualTemplates={visualTemplates} pillTemplates={pillTemplates} />
         ) : (
           <>
             {/* بطاقات القوالب المصورة الرئيسية */}

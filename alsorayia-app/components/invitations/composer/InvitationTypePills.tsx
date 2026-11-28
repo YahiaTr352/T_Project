@@ -5,22 +5,57 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { composerStyles } from './composerStyles';
 
 const PILL_RADIUS = 18;
-const PLACEHOLDER_WIDTHS = [78, 84, 98, 82];
+// Match the built-in invitation types on the initial load, before the API returns their labels.
+const DEFAULT_VISUAL_KEYS = ['event_invitation', 'wedding', 'reminder', 'greeting'];
+const DEFAULT_PILLS = [
+  { key: 'announcement', name: 'إعلان عام' },
+  { key: 'general', name: 'رسالة عامة' },
+  { key: 'condolences', name: 'تعزية ومواساة' },
+  { key: 'urgent_alert', name: 'تنبيه عاجل' },
+];
 
-export function InvitationTypeSkeleton({ palette }: { palette: InvitationPalette }) {
-  const backgroundColor = palette.isDark ? palette.surfaceSoft : palette.border;
+function PillContents({ name, textColor, dotColor }: { name: string; textColor: string; dotColor: string }) {
+  return (
+    <>
+      <View style={[styles.dot, { backgroundColor: dotColor }]} />
+      <ThemedText style={[styles.label, { color: textColor }]}>{name}</ThemedText>
+    </>
+  );
+}
+
+export function InvitationTypeSkeleton({ palette, visualTemplates, pillTemplates }: {
+  palette: InvitationPalette;
+  visualTemplates: InvitationTemplate[];
+  pillTemplates: InvitationTemplate[];
+}) {
+  const hasTemplates = visualTemplates.length > 0 || pillTemplates.length > 0;
+  const visualKeys = hasTemplates ? visualTemplates.map(({ key }) => key) : DEFAULT_VISUAL_KEYS;
+  const pills = hasTemplates ? pillTemplates : DEFAULT_PILLS;
+  const placeholderColor = {
+    backgroundColor: palette.isDark ? palette.surfaceSoft : palette.border,
+    borderColor: palette.border,
+  };
+  const shadow = cardShadowStyle(palette);
 
   return (
     <View accessible accessibilityLabel="جارٍ تحميل أنواع الدعوات" accessibilityState={{ busy: true }}>
-      <View style={composerStyles.visualCardsRow}>
-        {PLACEHOLDER_WIDTHS.map((width) => (
-          <View key={width} style={[styles.cardPlaceholder, { backgroundColor }]} />
-        ))}
-      </View>
-      <View style={styles.row}>
-        {PLACEHOLDER_WIDTHS.map((width) => (
-          <View key={width} style={[styles.pillPlaceholder, { width, backgroundColor }]} />
-        ))}
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {visualKeys.length > 0 && (
+          <View style={composerStyles.visualCardsRow}>
+            {visualKeys.map((key) => (
+              <View key={key} style={[composerStyles.visualCard, shadow, placeholderColor, styles.cardBorder]} />
+            ))}
+          </View>
+        )}
+        {pills.length > 0 && (
+          <View style={styles.row}>
+            {pills.map(({ key, name }) => (
+              <View key={key} style={[styles.pill, shadow, placeholderColor]}>
+                <PillContents name={name} textColor="transparent" dotColor="transparent" />
+              </View>
+            ))}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -54,10 +89,11 @@ export function InvitationTypePills({ templates, selectedKey, palette, onSelect 
                 opacity: pressed ? 0.82 : 1,
               },
             ]}>
-            <View style={[styles.dot, { backgroundColor: dotColor }]} />
-            <ThemedText style={[styles.label, { color: selected ? palette.pillText : palette.textSecondary }]}>
-              {template.name}
-            </ThemedText>
+            <PillContents
+              name={template.name}
+              textColor={selected ? palette.pillText : palette.textSecondary}
+              dotColor={dotColor}
+            />
           </Pressable>
         );
       })}
@@ -67,8 +103,7 @@ export function InvitationTypePills({ templates, selectedKey, palette, onSelect 
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 14 },
-  cardPlaceholder: { flex: 1, height: 124, borderRadius: 18 },
-  pillPlaceholder: { height: 40, borderRadius: PILL_RADIUS },
+  cardBorder: { borderWidth: 1 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
