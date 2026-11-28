@@ -261,7 +261,7 @@ export default function InvitesScreen() {
                 style={[
                   styles.logSwitchWrap,
                   cardShadowStyle(palette),
-                  { backgroundColor: palette.surface, borderColor: palette.border },
+                  { backgroundColor: palette.surfaceAlt, borderColor: palette.border },
                 ]}>
                 {([
                   { key: 'outgoing', label: 'الصادر', icon: 'paper-plane-outline' },
@@ -278,7 +278,7 @@ export default function InvitesScreen() {
                         styles.logSwitchItem,
                         selected && [
                           styles.logSwitchItemActive,
-                          { backgroundColor: palette.isDark ? palette.surfaceSoft : '#F3F8F5', borderColor: palette.borderStrong },
+                          { backgroundColor: palette.surface, borderColor: palette.border },
                         ],
                       ]}>
                       <Ionicons
@@ -290,7 +290,7 @@ export default function InvitesScreen() {
                         style={[
                           styles.logSwitchLabel,
                           {
-                            color: selected ? palette.text : palette.muted,
+                            color: selected ? palette.primaryDark : palette.muted,
                             fontFamily: selected ? 'Tajawal-Bold' : 'Tajawal-Medium',
                           },
                         ]}>
@@ -417,6 +417,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   logSwitchWrap: {
+    direction: 'rtl',
     flexDirection: 'row',
     borderRadius: 18,
     borderWidth: 1,

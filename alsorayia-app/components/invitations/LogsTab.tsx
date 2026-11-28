@@ -255,21 +255,14 @@ export function LogsTab({
                 </View>
 
                 <View style={styles.cardContent}>
-                  <View style={styles.titleBadgeRow}>
-                    <ThemedText
-                      style={[
-                        styles.cardTitle,
-                        { color: palette.text, fontFamily: invitationLogFontName(item, 'bold') },
-                      ]}
-                      numberOfLines={1}>
-                      {title}
-                    </ThemedText>
-                    <View style={[styles.badge, { backgroundColor: badge.bg }]}>
-                      <Text style={[styles.badgeTextNative, { color: badge.text }]}>
-                        {badge.label}
-                      </Text>
-                    </View>
-                  </View>
+                  <ThemedText
+                    style={[
+                      styles.cardTitle,
+                      { color: palette.text, fontFamily: invitationLogFontName(item, 'bold') },
+                    ]}
+                    numberOfLines={1}>
+                    {title}
+                  </ThemedText>
 
                   <View style={styles.metaRow}>
                     {channels.includes('whatsapp') ? (
@@ -284,6 +277,12 @@ export function LogsTab({
                         : `${recipientsCount > 0 ? `${recipientsCount} مستلم · ` : ''}${dateText}`}
                     </ThemedText>
                   </View>
+                </View>
+
+                <View style={[styles.badge, { backgroundColor: badge.bg }]}>
+                  <Text style={[styles.badgeTextNative, { color: badge.text }]}>
+                    {badge.label}
+                  </Text>
                 </View>
               </View>
 
@@ -301,7 +300,7 @@ export function LogsTab({
                 </ThemedText>
                 <View style={styles.footerActionWrap}>
                   <ThemedText style={[styles.detailActionText, { color: palette.primary }]}>
-                    {detailAction}
+                    عرض
                   </ThemedText>
                   <Ionicons name="chevron-back" size={15} color={palette.primary} />
                 </View>
@@ -386,22 +385,23 @@ const styles = StyleSheet.create({
   },
   card: {
     borderWidth: 1,
-    borderRadius: 20,
+    borderRadius: 24,
     padding: 14,
-    marginBottom: 12,
+    marginBottom: 14,
   },
   cardPressed: {
     opacity: 0.82,
   },
   cardTop: {
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   thumbWrap: {
     width: 56,
     height: 56,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     overflow: 'hidden',
     flexShrink: 0,
@@ -413,21 +413,17 @@ const styles = StyleSheet.create({
   cardContent: {
     flex: 1,
     minWidth: 0,
+    alignItems: 'flex-start',
     gap: 5,
   },
-  titleBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
   cardTitle: {
-    flex: 1,
+    maxWidth: '100%',
     fontSize: 15,
-    textAlign: 'right',
     writingDirection: 'rtl',
   },
   badge: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -440,6 +436,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   metaRow: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -448,7 +445,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontFamily: 'Tajawal-Medium',
-    textAlign: 'right',
     writingDirection: 'rtl',
   },
   transientHint: {
@@ -456,22 +452,23 @@ const styles = StyleSheet.create({
     fontFamily: 'Tajawal-Medium',
     marginTop: 8,
     lineHeight: 17,
-    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   footerDivider: {
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderTopWidth: StyleSheet.hairlineWidth,
-    marginTop: 12,
-    paddingTop: 10,
+    marginTop: 10,
+    paddingTop: 8,
     gap: 8,
   },
   footerPrompt: {
     flex: 1,
     fontSize: 12,
     fontFamily: 'Tajawal-Regular',
-    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   footerActionWrap: {
     flexDirection: 'row',

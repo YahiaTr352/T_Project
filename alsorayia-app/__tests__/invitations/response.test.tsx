@@ -14,6 +14,9 @@ jest.mock('@/components/invitations/PersonAvatar', () => ({ PersonAvatar: () => 
 jest.mock('@/components/ui/icon-symbol', () => ({ IconSymbol: () => null }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('expo-image', () => ({ Image: () => null }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
+}));
 
 const invitation = {
   id: 10,
@@ -56,7 +59,7 @@ test.each([
   }));
   const onItemUpdated = jest.fn();
   renderLogs({ ...invitation, invitation_response: null }, true, onItemUpdated);
-  expect(screen.getByText('عرض الدعوة والرد')).toBeOnTheScreen();
+  expect(screen.getByText('عرض')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: `عرض الدعوة والرد، ${invitation.title}` }));
   expect(put).not.toHaveBeenCalled();
 
@@ -86,11 +89,25 @@ test('an answered invitation offers a details action and shows the saved respons
   renderLogs({ ...invitation, invitation_response: 'accepted' }, true);
 
   expect(screen.queryByText('عرض الدعوة والرد')).toBeNull();
-  expect(screen.getByText('عرض التفاصيل')).toBeOnTheScreen();
+  expect(screen.getByText('عرض')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: `عرض التفاصيل، ${invitation.title}` }));
 
   expect(await screen.findByText('قبلت الدعوة')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'رفض الدعوة' })).toBeNull();
+});
+
+test('the details sheet dismisses from its backdrop without responding', async () => {
+  const put = jest.mocked(api.put);
+  put.mockClear();
+  renderLogs({ ...invitation, invitation_response: null }, true);
+
+  fireEvent.press(screen.getByRole('button', { name: `عرض الدعوة والرد، ${invitation.title}` }));
+  await screen.findByRole('button', { name: 'قبول الدعوة' });
+  fireEvent.press(screen.getByRole('button', { name: 'إغلاق تفاصيل الدعوة' }));
+
+  expect(screen.queryByRole('button', { name: 'قبول الدعوة' })).toBeNull();
+  expect(screen.getByText('عرض')).toBeOnTheScreen();
+  expect(put).not.toHaveBeenCalled();
 });
 
 test('the sender sees response totals and phone-only recipients are excluded', async () => {
@@ -106,7 +123,7 @@ test('the sender sees response totals and phone-only recipients are excluded', a
   }, false);
 
   expect(screen.queryByText('عرض الدعوة والرد')).toBeNull();
-  expect(screen.getByText('عرض التفاصيل')).toBeOnTheScreen();
+  expect(screen.getByText('عرض')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: `عرض التفاصيل، ${invitation.title}` }));
   expect(await screen.findByLabelText('2 موافق')).toBeOnTheScreen();
   expect(screen.getByLabelText('1 معتذر')).toBeOnTheScreen();

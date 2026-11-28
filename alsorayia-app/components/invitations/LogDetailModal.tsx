@@ -25,6 +25,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const WHATSAPP_GREEN = '#25D366';
 const PUSH_BLUE = '#3B82F6';
@@ -131,6 +132,7 @@ export function LogDetailModal({
   responseError,
   isDark,
 }: LogDetailModalProps) {
+  const insets = useSafeAreaInsets();
   const [confirmationResponse, setConfirmationResponse] = React.useState<InvitationResponse | null>(null);
   const palette = getInvitationPalette(isDark);
   const muted = palette.muted;
@@ -165,23 +167,43 @@ export function LogDetailModal({
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType="slide"
       onRequestClose={confirmation ? () => setConfirmationResponse(null) : onClose}>
-      <View style={[styles.overlay, { backgroundColor: palette.overlay }]}>
+      <View style={[styles.overlay, { backgroundColor: palette.overlay }]} accessibilityViewIsModal>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          accessibilityRole="button"
+          accessibilityLabel="إغلاق تفاصيل الدعوة"
+          accessibilityElementsHidden={Boolean(confirmation)}
+          importantForAccessibility={confirmation ? 'no-hide-descendants' : 'auto'}
+          onPress={onClose}
+        />
         <View
           style={[
             styles.card,
             cardShadowStyle(palette),
-            { backgroundColor: isDark ? '#0D1E18' : '#F8FCFA', borderColor: border },
+            {
+              backgroundColor: isDark ? '#0D1E18' : '#F8FCFA',
+              borderColor: border,
+              paddingBottom: Math.max(insets.bottom, 12),
+            },
           ]}
           accessibilityElementsHidden={Boolean(confirmation)}
           importantForAccessibility={confirmation ? 'no-hide-descendants' : 'auto'}>
-          <View style={styles.header}>
-            <ThemedText style={[styles.title, { color: palette.text }]}>
-              {incoming ? 'تفاصيل الدعوة الواردة' : 'تفاصيل الإرسال'}
-            </ThemedText>
+          <View style={[styles.sheetHandle, { backgroundColor: palette.borderStrong }]} />
+          <View style={[styles.header, { borderBottomColor: border }]}>
+            <View style={styles.headerIdentity}>
+              <View style={[styles.headerIcon, { backgroundColor: palette.surfaceSoft }]}>
+                <Ionicons name={incoming ? 'mail-open-outline' : 'paper-plane-outline'} size={21} color={palette.primary} />
+              </View>
+              <ThemedText style={[styles.title, { color: palette.text, flexShrink: 1 }]}>
+                {incoming ? 'تفاصيل الدعوة الواردة' : 'تفاصيل الإرسال'}
+              </ThemedText>
+            </View>
             <Pressable
               onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="إغلاق"
               hitSlop={12}
               style={[styles.headerCloseBtn, { backgroundColor: palette.surface, borderColor: border }]}>
               <IconSymbol name="xmark" size={16} color={muted} />
@@ -189,13 +211,13 @@ export function LogDetailModal({
           </View>
 
           {error ? (
-            <ThemedText style={[styles.date, { color: palette.dangerText }]}>{error}</ThemedText>
+            <ThemedText style={[styles.date, styles.errorMessage, { color: palette.dangerText }]}>{error}</ThemedText>
           ) : loading || !log ? (
             <ActivityIndicator color={palette.primary} style={{ marginVertical: 24 }} />
           ) : (
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
               {!incoming ? (
-                <>
+                <View style={[styles.statusBox, { backgroundColor: cardBg, borderColor: border }]}>
                   <View style={[styles.badge, { backgroundColor: meta.color + '20' }]}>
                     <ThemedText style={[styles.badgeText, { color: meta.color }]}>
                       {meta.label}
@@ -248,40 +270,42 @@ export function LogDetailModal({
                       );
                     })}
                   </View>
-                </>
+                </View>
               ) : null}
 
-              {log.title ? (
-                <ThemedText style={[styles.logTitle, { color: palette.text, fontFamily: invitationLogFontName(log, 'bold') }]}>
-                  {log.title}
-                </ThemedText>
-              ) : null}
+              <View style={[styles.bodyBox, { backgroundColor: cardBg, borderColor: border }]}>
+                {log.title ? (
+                  <ThemedText style={[styles.logTitle, { color: palette.text, fontFamily: invitationLogFontName(log, 'bold') }]}>
+                    {log.title}
+                  </ThemedText>
+                ) : null}
 
-              {incoming ? (
+                {incoming ? (
+                  <ThemedText style={[styles.date, { color: muted }]}>
+                    من {log.sender_name || 'مرسل غير معروف'}
+                  </ThemedText>
+                ) : null}
+
                 <ThemedText style={[styles.date, { color: muted }]}>
-                  من {log.sender_name || 'مرسل غير معروف'}
+                  {incoming
+                    ? formatLogDate(log.sent_at ?? log.created_at)
+                    : `أُنشئت: ${formatLogDate(log.created_at)}${log.sent_at ? `  •  اكتملت: ${formatLogDate(log.sent_at)}` : ''}`}
                 </ThemedText>
-              ) : null}
 
-              <ThemedText style={[styles.date, { color: muted }]}>
-                {incoming
-                  ? formatLogDate(log.sent_at ?? log.created_at)
-                  : `أُنشئت: ${formatLogDate(log.created_at)}${log.sent_at ? `  •  اكتملت: ${formatLogDate(log.sent_at)}` : ''}`}
-              </ThemedText>
-
-              <View style={styles.channelRow}>
-                {channels.includes('whatsapp') ? (
-                  <View style={[styles.ch, { backgroundColor: WHATSAPP_GREEN + '18' }]}>
-                    <Ionicons name="logo-whatsapp" size={14} color={WHATSAPP_GREEN} />
-                    <ThemedText style={[styles.chText, { color: WHATSAPP_GREEN }]}>واتساب</ThemedText>
-                  </View>
-                ) : null}
-                {channels.includes('push') ? (
-                  <View style={[styles.ch, { backgroundColor: PUSH_BLUE + '18' }]}>
-                    <IconSymbol name="bell.fill" size={14} color={PUSH_BLUE} />
-                    <ThemedText style={[styles.chText, { color: PUSH_BLUE }]}>إشعارات</ThemedText>
-                  </View>
-                ) : null}
+                <View style={styles.channelRow}>
+                  {channels.includes('whatsapp') ? (
+                    <View style={[styles.ch, { backgroundColor: WHATSAPP_GREEN + '18' }]}>
+                      <Ionicons name="logo-whatsapp" size={14} color={WHATSAPP_GREEN} />
+                      <ThemedText style={[styles.chText, { color: WHATSAPP_GREEN }]}>واتساب</ThemedText>
+                    </View>
+                  ) : null}
+                  {channels.includes('push') ? (
+                    <View style={[styles.ch, { backgroundColor: PUSH_BLUE + '18' }]}>
+                      <IconSymbol name="bell.fill" size={14} color={PUSH_BLUE} />
+                      <ThemedText style={[styles.chText, { color: PUSH_BLUE }]}>إشعارات</ThemedText>
+                    </View>
+                  ) : null}
+                </View>
               </View>
 
               <View style={[styles.bodyBox, { backgroundColor: cardBg, borderColor: border }]}>
@@ -399,7 +423,7 @@ export function LogDetailModal({
                             mutedColor={muted}
                             name={displayName}
                           />
-                          <View style={{ flex: 1 }}>
+                          <View style={styles.recipientIdentity}>
                             <ThemedText style={[styles.recipientName, { color: palette.text }]}>
                               {displayName}
                             </ThemedText>
@@ -428,16 +452,17 @@ export function LogDetailModal({
             </ScrollView>
           )}
 
-          <InvitationGradientButton
-            label="إغلاق"
-            onPress={onClose}
-            palette={palette}
-            style={{ marginTop: 12 }}
-          />
+          <View style={[styles.footer, { borderTopColor: border }]}>
+            <InvitationGradientButton
+              label="إغلاق"
+              onPress={onClose}
+              palette={palette}
+            />
+          </View>
         </View>
 
         {confirmation ? (
-          <View style={[StyleSheet.absoluteFill, styles.overlay, { backgroundColor: palette.overlay }]} accessibilityViewIsModal>
+          <View style={[StyleSheet.absoluteFill, styles.confirmationOverlay, { backgroundColor: palette.overlay }]} accessibilityViewIsModal>
             <View style={[styles.card, styles.confirmationCard, { backgroundColor: cardBg, borderColor: border }]}>
               <View style={[styles.confirmationIcon, { backgroundColor: confirmationColor + '18' }]}>
                 <Ionicons name={confirmation.icon} color={confirmationColor} size={24} />
@@ -488,16 +513,51 @@ export function LogDetailModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
+    justifyContent: 'flex-end',
+  },
+  card: {
+    width: '100%',
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    borderWidth: 1,
+    paddingTop: 10,
+    maxHeight: '92%',
+    overflow: 'hidden',
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  scrollContent: {
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 4,
+  },
+  statusBox: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 14,
+  },
+  errorMessage: {
+    padding: 18,
+  },
+  footer: {
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  confirmationOverlay: {
     justifyContent: 'center',
     padding: 18,
   },
-  card: {
-    borderRadius: 24,
-    borderWidth: 1,
-    padding: 16,
-    maxHeight: '86%',
-  },
   confirmationCard: {
+    borderRadius: 24,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     alignSelf: 'center',
     width: '100%',
     maxWidth: 380,
@@ -519,10 +579,27 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   header: {
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerIdentity: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerCloseBtn: {
     width: 34,
@@ -548,6 +625,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Tajawal-Bold',
   },
   hintBox: {
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -564,7 +642,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   timeline: {
-    flexDirection: 'row-reverse',
+    direction: 'rtl',
+    flexDirection: 'row',
     alignItems: 'flex-start',
     marginBottom: 12,
     marginTop: 2,
@@ -596,18 +675,19 @@ const styles = StyleSheet.create({
   logTitle: {
     fontSize: 16,
     marginBottom: 4,
-    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   date: {
     fontSize: 12,
     fontFamily: 'Tajawal-Regular',
     marginBottom: 10,
-    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   channelRow: {
+    direction: 'rtl',
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 12,
+    flexWrap: 'wrap',
   },
   ch: {
     flexDirection: 'row',
@@ -623,16 +703,17 @@ const styles = StyleSheet.create({
   },
   bodyBox: {
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 14,
     marginBottom: 14,
   },
   body: {
     fontSize: 14,
     lineHeight: 24,
-    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   responseRow: {
+    direction: 'rtl',
     flexDirection: 'row',
     gap: 8,
     marginTop: 6,
@@ -648,7 +729,7 @@ const styles = StyleSheet.create({
   responseStatus: {
     fontSize: 13,
     fontFamily: 'Tajawal-Bold',
-    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   responseButton: {
     flex: 1,
@@ -677,9 +758,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: 'Tajawal-Bold',
     marginBottom: 8,
-    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   recipient: {
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -689,12 +771,16 @@ const styles = StyleSheet.create({
   recipientName: {
     fontSize: 14,
     fontFamily: 'Tajawal-Medium',
-    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   recipientSub: {
     fontSize: 11,
     fontFamily: 'Tajawal-Regular',
     marginTop: 1,
-    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  recipientIdentity: {
+    flex: 1,
+    alignItems: 'flex-start',
   },
 });
