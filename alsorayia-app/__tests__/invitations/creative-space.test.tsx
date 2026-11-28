@@ -6,13 +6,17 @@ import { Colors } from '@/constants/theme';
 import { fetchMyCreatives, previewCreativeUpload, uploadCreative } from '@/lib/api/invitations';
 import { ImageViewerModal } from '@/components/ui/zoomable-image';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { I18nManager, StyleSheet } from 'react-native';
+import { FlatList, I18nManager, Modal, StyleSheet } from 'react-native';
 
 jest.mock('axios', () => ({ isAxiosError: jest.fn() }));
 jest.mock('expo-router', () => ({
   useFocusEffect: (callback: () => void) => jest.requireActual('react').useEffect(callback, [callback]),
 }));
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaProvider: jest.requireActual('react-native').View,
+  SafeAreaView: jest.requireActual('react-native').View,
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
+}));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('expo-image', () => ({
   Image: (props: object) => jest.requireActual('react').createElement(jest.requireActual('react-native').View, {
@@ -148,16 +152,21 @@ test('opens the variable editor on request and submits the reviewed text and pos
   expect(await screen.findByText('تم إرسال التصميم إلى الإدارة للمراجعة.')).toBeOnTheScreen();
 });
 
-test('shows image templates and previews without requiring a mode selection', () => {
+test('shows the fullscreen template grid and preserves selection, preview, and close actions', () => {
   const onSelect = jest.fn();
+  const onClose = jest.fn();
+  const onConfirm = jest.fn();
   const previewUrl = 'http://example.test/storage/notifications/cards/overlay-preview.jpg';
-  render(<CreativePickerModal visible onClose={jest.fn()} colors={Colors.light}
-      cardBg="#fff" border="#ccc" muted="#666" loading={false}
-      creatives={[
-        { id: 2, name: 'بطاقة قابلة للتحرير', design_mode: 'overlay', image_url: 'http://example.test/overlay.png', preview_image_url: previewUrl },
-        { id: 3, name: 'قالب سابق' },
-      ]}
-      tempCreativeId={null} onSelect={onSelect} onConfirm={jest.fn()} />);
+  const creatives = [
+    { id: 2, name: 'بطاقة قابلة للتحرير', design_mode: 'overlay' as const, image_url: 'http://example.test/overlay.png', preview_image_url: previewUrl },
+    { id: 3, name: 'قالب سابق' },
+  ];
+  const props = { visible: true, onClose, invitationTypeName: 'دعوة مناسبة', loading: false, creatives, onSelect, onConfirm };
+  const { rerender, unmount } = render(<CreativePickerModal {...props} tempCreativeId={null} />);
+  expect(screen.UNSAFE_getByType(Modal).props.presentationStyle).toBe('fullScreen');
+  expect(screen.UNSAFE_getByType(FlatList).props.numColumns).toBe(2);
+  expect(screen.getByRole('header', { name: 'قوالب الصور' })).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'متابعة بدون قالب' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: 'قالب قابل للتخصيص' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'صورة ثابتة' })).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'بطاقة قابلة للتحرير' }));
@@ -171,6 +180,15 @@ test('shows image templates and previews without requiring a mode selection', ()
   expect(screen.getByRole('button', { name: 'بطاقة قابلة للتحرير' })).toBeOnTheScreen();
   fireEvent(screen.getByTestId('creative-test-image'), 'error');
   expect(screen.getByTestId('creative-test-image')).toHaveProp('source', { uri: 'http://example.test/overlay.png' });
+
+  rerender(<CreativePickerModal {...props} tempCreativeId={2} />);
+  expect(screen.getByRole('button', { name: 'بطاقة قابلة للتحرير', selected: true })).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'تأكيد الاختيار' }));
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByRole('button', { name: 'إلغاء' }));
+  fireEvent.press(screen.getByRole('button', { name: 'إغلاق قوالب الصور' }));
+  expect(onClose).toHaveBeenCalledTimes(2);
+  unmount();
 });
 
 test.each([false, true])('keeps the creative form RTL when the device RTL flag is %s', async (deviceRtl) => {

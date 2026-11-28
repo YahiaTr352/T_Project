@@ -1060,10 +1060,6 @@ export function InvitationComposer({
         invitationTypeName={invitationTypeName}
         visible={creativeModalVisible}
         onClose={() => setCreativeModalVisible(false)}
-        colors={colors}
-        cardBg={cardBg}
-        border={border}
-        muted={muted}
         loading={creativeLoading}
         creatives={matchingCreatives}
         tempCreativeId={tempCreativeId}
