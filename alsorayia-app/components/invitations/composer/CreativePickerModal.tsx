@@ -21,7 +21,7 @@ interface CreativePickerModalProps {
   onConfirm: () => void;
 }
 
-const LOADING_TILES: CreativeTemplate[] = [{ id: -1 }, { id: -2 }, { id: -3 }, { id: -4 }];
+const LOADING_TILES: CreativeTemplate[] = Array.from({ length: 8 }, (_, index) => ({ id: -index - 1 }));
 
 export function CreativePickerModal({
   visible,
@@ -35,6 +35,7 @@ export function CreativePickerModal({
 }: CreativePickerModalProps) {
   const palette = getInvitationPalette(useColorScheme() === 'dark');
   const loadingFill = getInvitationLoadingFill(palette);
+  const tiles = loading ? LOADING_TILES.map((placeholder, index) => creatives[index] ?? placeholder) : creatives;
   const [preview, setPreview] = useState<ViewerImage | null>(null);
   const [failedImages, setFailedImages] = useState<string[]>([]);
   const closePreview = () => setPreview(null);
@@ -93,7 +94,7 @@ export function CreativePickerModal({
                 style={styles.list}
                 contentContainerStyle={styles.grid}
                 columnWrapperStyle={styles.columns}
-                data={loading && creatives.length === 0 ? LOADING_TILES : creatives}
+                data={tiles}
                 extraData={tempCreativeId}
                 numColumns={2}
                 keyExtractor={(creative) => String(creative.id)}

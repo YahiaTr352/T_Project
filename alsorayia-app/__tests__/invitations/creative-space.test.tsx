@@ -195,14 +195,18 @@ test('uses a text-free placeholder grid and centers the empty template message',
   const props = { visible: true, onClose: jest.fn(), creatives: [], tempCreativeId: null, onSelect: jest.fn(), onConfirm: jest.fn() };
   const { rerender, unmount } = render(<CreativePickerModal {...props} loading />);
   const list = screen.UNSAFE_getByType(FlatList);
-  expect(list.props.data).toHaveLength(4);
+  expect(list.props.data).toHaveLength(8);
   expect(list.props.accessibilityState.busy).toBe(true);
   expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
   expect(screen.queryByText('قالب صورة')).toBeNull();
   const labels = screen.getAllByText('قالب صورة', { includeHiddenElements: true });
-  expect(labels).toHaveLength(4);
+  expect(labels).toHaveLength(8);
   labels.forEach((label) => expect(label).not.toBeVisible());
   expect(screen.getByRole('button', { name: 'متابعة بدون قالب' })).toBeDisabled();
+
+  rerender(<CreativePickerModal {...props} creatives={[{ id: 2, name: 'قالب سابق' }]} loading />);
+  expect(screen.UNSAFE_getByType(FlatList).props.data).toHaveLength(8);
+  expect(screen.queryByText('قالب سابق')).toBeNull();
 
   rerender(<CreativePickerModal {...props} loading={false} />);
   expect(screen.getByText('لا توجد قوالب معتمدة لهذا النوع من الدعوات.')).toBeVisible();
