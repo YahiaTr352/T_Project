@@ -219,6 +219,7 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
                 key={item.key}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
+                hitSlop={3}
                 disabled={saving}
                 onPress={() => {
                   if (item.key === type) return;
@@ -232,7 +233,7 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
                     backgroundColor: selected ? palette.pillBg : palette.surfaceAlt,
                   },
                 ]}>
-                {selected ? <Ionicons name="checkmark" size={15} color={palette.primary} /> : null}
+                {selected ? <Ionicons name="checkmark" size={12} color={palette.primary} /> : null}
                 <ThemedText
                   style={[
                     styles.chipText,
@@ -501,17 +502,18 @@ const styles = StyleSheet.create({
   label: { fontFamily: 'Tajawal-Bold', fontSize: 15, textAlign: arabicTextAlign, writingDirection: 'rtl' },
   text: { fontFamily: 'Tajawal-Medium', fontSize: 14, lineHeight: 21, textAlign: arabicTextAlign, writingDirection: 'rtl' },
   subText: { fontFamily: 'Tajawal-Regular', fontSize: 12.5, lineHeight: 19, textAlign: arabicTextAlign, writingDirection: 'rtl' },
-  categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   category: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     borderWidth: 1,
-    borderRadius: 18,
-    minHeight: 38,
-    paddingHorizontal: 14,
+    borderRadius: 16,
+    minHeight: 32,
+    paddingVertical: 3,
+    paddingHorizontal: 10,
   },
-  chipText: { fontFamily: 'Tajawal-Bold', fontSize: 13 },
+  chipText: { fontFamily: 'Tajawal-Bold', fontSize: 12, lineHeight: 18 },
   input: {
     minHeight: 48,
     borderWidth: 1,
