@@ -196,7 +196,7 @@ export function InvitationComposer({
   const bodyTokenList = useMemo(() => {
     const matches = body.match(/\{[a-zA-Z_][a-zA-Z0-9_]*\}/g) ?? [];
     const unique = Array.from(new Set(matches));
-    return unique.length > 0 ? unique : ['{name}'];
+    return unique;
   }, [body]);
   const matchingCreatives = creatives.filter((item) => templateKey && item.invitation_type === templateKey);
   const invitationTemplate = templates.find((item) => item.key === templateKey);
@@ -683,7 +683,7 @@ export function InvitationComposer({
             borderColor={border}
           />
 
-          <View style={styles.tokensRow}>
+          {bodyTokenList.length > 0 ? <View style={styles.tokensRow}>
             {bodyTokenList.map((token) => (
               <Pressable
                 key={token}
@@ -695,7 +695,7 @@ export function InvitationComposer({
                 <Text style={[styles.tokenPillText, { color: palette.pillText }]}>{token}</Text>
               </Pressable>
             ))}
-          </View>
+          </View> : null}
         </View>
 
         {/* شبكة تفاصيل القالب */}
