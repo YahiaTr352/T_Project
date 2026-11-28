@@ -324,6 +324,10 @@ html[data-inv-theme="dark"] .inv-skeleton { background: var(--inv-surface-soft);
   .inv-body .header-nav-list > li { flex: 0 0 auto; }
   .inv-body .header-nav .nav-link { padding: .5rem .75rem; }
 }
+@media (min-width: 1024px) {
+  .inv-creative-columns { grid-template-columns: minmax(0, 1fr); }
+  .inv-creative-columns > section { position: static; }
+}
 @media (max-width: 520px) {
   .inv-workspace { padding-inline: .85rem; }
   .inv-section-heading { flex-wrap: wrap; }
