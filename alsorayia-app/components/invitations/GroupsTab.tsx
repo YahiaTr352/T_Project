@@ -363,6 +363,7 @@ const styles = StyleSheet.create({
   },
   cardMainPress: {
     flex: 1,
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -419,17 +420,18 @@ const styles = StyleSheet.create({
   cardMeta: {
     flex: 1,
     minWidth: 0,
+    alignItems: 'flex-start',
   },
   groupName: {
+    maxWidth: '100%',
     fontSize: 15.5,
     fontFamily: 'Tajawal-Bold',
-    textAlign: 'right',
     writingDirection: 'rtl',
   },
   groupSub: {
+    maxWidth: '100%',
     fontSize: 12,
     fontFamily: 'Tajawal-Medium',
-    textAlign: 'right',
     writingDirection: 'rtl',
     marginTop: 2,
   },
@@ -455,6 +457,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   memberRow: {
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -476,15 +479,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   memberName: {
-    flex: 1,
+    flexShrink: 1,
     fontSize: 14,
     fontFamily: 'Tajawal-Bold',
-    textAlign: 'right',
     writingDirection: 'rtl',
   },
   removeMemberBtn: {
     width: 28,
     height: 28,
+    flexShrink: 0,
+    marginStart: 'auto',
     alignItems: 'center',
     justifyContent: 'center',
   },

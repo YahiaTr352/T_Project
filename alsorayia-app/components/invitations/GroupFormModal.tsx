@@ -292,6 +292,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   memberRow: {
+    direction: 'rtl',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -300,14 +301,16 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   memberName: {
-    flex: 1,
+    flexShrink: 1,
     fontSize: 14,
     fontFamily: 'Tajawal-Bold',
-    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   removeBtn: {
     width: 32,
     height: 32,
+    flexShrink: 0,
+    marginStart: 'auto',
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
