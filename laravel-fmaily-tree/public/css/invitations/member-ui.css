@@ -327,6 +327,7 @@ html[data-inv-theme="dark"] .inv-skeleton { background: var(--inv-surface-soft);
 @media (min-width: 1024px) {
   .inv-creative-columns { grid-template-columns: minmax(0, 1fr); }
   .inv-creative-columns > section { position: static; }
+  #creativeSubmission .inv-creative-submission-fields { grid-template-columns: minmax(0, 1fr); row-gap: .75rem; }
 }
 @media (max-width: 520px) {
   .inv-workspace { padding-inline: .85rem; }

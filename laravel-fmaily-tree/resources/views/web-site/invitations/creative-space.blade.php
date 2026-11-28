@@ -61,7 +61,7 @@
                 </div>
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div class="inv-creative-submission-fields grid gap-4 sm:grid-cols-2">
                 <div>
                     <input id="submissionName" name="name" value="{{ old('name') }}" maxlength="255"
                         aria-label="اسم التصميم (اختياري)" placeholder="اسم التصميم (اختياري)"
