@@ -81,6 +81,77 @@ html[data-inv-theme="dark"] .inv-skeleton { background: var(--inv-surface-soft);
 .log-item > summary::-webkit-details-marker { display: none; }
 .log-item summary .invitation-log-text { min-width: 0; flex: 1; }
 .log-item summary time { font-variant-numeric: tabular-nums; }
+@media (min-width: 1024px) {
+  #invLogDialog {
+    inset: 0;
+    margin: auto;
+    width: min(42rem, calc(100% - 3rem));
+    max-height: min(86dvh, 48rem);
+    border-radius: 1.5rem;
+    overflow: hidden;
+    box-shadow: var(--inv-shadow-strong);
+  }
+
+  #invLogDialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #invLogDialog::before { display: none; }
+
+  #invLogDialog > :is(.inv-dialog-header, .inv-dialog-footer) {
+    flex-shrink: 0;
+    padding-inline: 1.75rem;
+    background: var(--inv-surface);
+  }
+
+  #invLogDialog > .inv-dialog-header {
+    padding-block: 1.1rem;
+    background: var(--inv-surface-soft);
+  }
+
+  #invLogTitle {
+    min-width: 0;
+    font-size: 1.35rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  #invLogBody {
+    min-height: 0;
+    padding: 1.25rem 1.75rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  #invLogBody > .invitation-log-text {
+    margin: 0;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--inv-border);
+    border-radius: 1rem;
+    background: var(--inv-surface);
+    font-size: 1rem;
+    line-height: 1.85;
+    overflow-wrap: anywhere;
+  }
+
+  #invLogDialog > .inv-dialog-footer {
+    position: static;
+    justify-content: flex-end;
+    padding-block: .85rem;
+  }
+
+  #invLogDialog :is(.inv-dialog-close, .inv-dialog-footer button) { cursor: pointer; }
+  #invLogDialog .inv-dialog-close:hover { color: var(--inv-text); border-color: var(--inv-border-strong); }
+  #invLogDialog button:focus-visible { outline: 2px solid var(--inv-primary); outline-offset: 2px; }
+
+  #invLogDialog .inv-dialog-footer button {
+    flex: 0 0 auto;
+    min-height: 2.5rem;
+    padding-inline: 1.5rem;
+    border-radius: .75rem;
+  }
+}
 .inv-my-designs article { background: var(--inv-surface); }
 .inv-my-designs article .inv-zoom-image { flex-shrink: 0; }
 .inv-compact-types button { padding: .4rem .7rem !important; font-size: .75rem !important; line-height: 1.2rem; }
