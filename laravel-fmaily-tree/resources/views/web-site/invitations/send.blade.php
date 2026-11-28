@@ -76,9 +76,11 @@
             position: absolute;
             inset: 0;
             pointer-events: none;
-            background: linear-gradient(115deg, transparent 20%, var(--inv-surface) 48%, transparent 75%);
-            opacity: 0.48;
-            animation: inv-type-shimmer 650ms ease-out both;
+            background: linear-gradient(105deg, transparent 28%, rgba(255,255,255,0.36) 50%, transparent 72%);
+            animation: inv-type-shimmer 520ms ease-out both;
+        }
+        html[data-inv-theme="dark"] .inv-type-pill.is-active::before {
+            background: linear-gradient(105deg, transparent 28%, rgba(167,243,208,0.12) 50%, transparent 72%);
         }
         @keyframes inv-type-shimmer {
             from { transform: translateX(100%); }

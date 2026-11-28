@@ -19,7 +19,7 @@ const PLACEHOLDER_WIDTHS = [64, 70, 86, 69];
 function SelectionShimmer({ isDark }: { isDark: boolean }) {
   const progress = useSharedValue(0);
   useEffect(() => {
-    progress.value = withTiming(1, { duration: 650, reduceMotion: ReduceMotion.System });
+    progress.value = withTiming(1, { duration: 520, reduceMotion: ReduceMotion.System });
   }, [progress]);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -29,9 +29,10 @@ function SelectionShimmer({ isDark }: { isDark: boolean }) {
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, animatedStyle]}>
       <LinearGradient
-        colors={['transparent', isDark ? 'rgba(167,243,208,0.18)' : 'rgba(255,255,255,0.72)', 'transparent']}
-        start={{ x: 0, y: 1 }}
-        end={{ x: 1, y: 0 }}
+        colors={['transparent', isDark ? 'rgba(167,243,208,0.12)' : 'rgba(255,255,255,0.36)', 'transparent']}
+        locations={[0.28, 0.5, 0.72]}
+        start={{ x: 0, y: 0.65 }}
+        end={{ x: 1, y: 0.35 }}
         style={StyleSheet.absoluteFill}
       />
     </Animated.View>
@@ -44,8 +45,9 @@ export function InvitationTypeSkeleton({ palette }: { palette: InvitationPalette
     <View accessible accessibilityLabel="جارٍ تحميل أنواع الدعوات" accessibilityState={{ busy: true }}>
       <Skeleton.Group
         animation={reduceMotion ? 'none' : 'shimmer'}
-        baseColor={palette.border}
-        highlightColor={palette.surface}>
+        duration={1750}
+        baseColor={palette.isDark ? palette.surface : palette.border}
+        highlightColor={palette.isDark ? palette.surfaceSoft : palette.surfaceAlt}>
         <View style={composerStyles.visualCardsRow}>
           {PLACEHOLDER_WIDTHS.map((width) => (
             <Skeleton key={width} width={0} height={124} borderRadius={18} style={styles.cardPlaceholder} />
