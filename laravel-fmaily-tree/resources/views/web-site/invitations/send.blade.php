@@ -35,7 +35,7 @@
     .inv-type-pills {
         display: flex;
         flex-wrap: nowrap;
-        gap: 0.375rem;
+        gap: 0.3125rem;
         overflow-x: auto;
         scrollbar-width: thin;
         padding: 2px;
@@ -46,14 +46,14 @@
         display: inline-flex;
         align-items: center;
         gap: 0.3rem;
-        min-height: 2.25rem;
+        min-height: 2.125rem;
         padding: 0.25rem 0.55rem;
         overflow: hidden;
         white-space: nowrap;
         border: 1px solid var(--inv-border);
         border-radius: 999px;
         background: var(--inv-surface);
-        color: var(--inv-text);
+        color: var(--inv-text-secondary);
         font-size: 0.75rem;
         font-weight: 700;
         cursor: pointer;
@@ -66,7 +66,7 @@
         outline: 2px solid var(--inv-primary);
     }
     .inv-type-pill.is-active {
-        border-color: var(--inv-primary);
+        border-color: var(--inv-border-strong);
         background: var(--inv-pill-bg);
         color: var(--inv-pill-text);
     }
@@ -76,11 +76,11 @@
             position: absolute;
             inset: 0;
             pointer-events: none;
-            background: linear-gradient(105deg, transparent 28%, rgba(255,255,255,0.36) 50%, transparent 72%);
+            background: linear-gradient(105deg, transparent 32%, rgba(255,255,255,0.24) 50%, transparent 68%);
             animation: inv-type-shimmer 520ms ease-out both;
         }
         html[data-inv-theme="dark"] .inv-type-pill.is-active::before {
-            background: linear-gradient(105deg, transparent 28%, rgba(167,243,208,0.12) 50%, transparent 72%);
+            background: linear-gradient(105deg, transparent 32%, rgba(167,243,208,0.08) 50%, transparent 68%);
         }
         @keyframes inv-type-shimmer {
             from { transform: translateX(100%); }
@@ -205,22 +205,20 @@
 
                 <div class="space-y-4">
                     <div>
-                        <label for="title" class="block text-xs font-bold inv-muted mb-1.5">العنوان</label>
                         <input type="text" name="title" id="title" value="{{ old('title') }}"
-                            placeholder="دعوة لحضور مناسبة عائلية"
+                            aria-label="عنوان الدعوة" placeholder="عنوان الدعوة"
                             class="invitation-typed-text inv-input w-full px-4 py-3 text-sm sm:text-base">
                     </div>
 
                     <div>
-                        <div class="flex items-center justify-between gap-2 mb-1.5">
-                            <label for="body" class="text-xs font-bold inv-muted">نص الرسالة · تنسيق النص</label>
-                            <div class="inv-format-pill" dir="ltr">
+                        <div class="flex justify-end mb-1.5">
+                            <div class="inv-format-pill" dir="ltr" role="group" aria-label="تنسيق النص">
                                 <button type="button" data-format-mark="*" class="inv-format-btn is-active" title="عريض">B</button>
                                 <button type="button" data-format-mark="_" class="inv-format-btn italic" title="مائل">I</button>
                                 <button type="button" data-format-mark="~" class="inv-format-btn line-through" title="يتوسطه خط">S</button>
                             </div>
                         </div>
-                        <textarea name="body" id="body" rows="6" placeholder="النص اختياري عند اختيار صورة"
+                        <textarea name="body" id="body" rows="6" aria-label="نص الرسالة" placeholder="اكتب نص الدعوة (اختياري عند اختيار صورة)"
                             class="invitation-typed-text inv-input w-full px-4 py-3 text-sm sm:text-base">{{ old('body') }}</textarea>
                         <div class="flex flex-wrap gap-1.5 mt-2">
                             @foreach(['{name}', '{full_name}', '{sender_name}'] as $tok)
@@ -435,11 +433,9 @@
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                             <div>
-                                <label for="external_name" class="block text-xs font-bold inv-muted mb-1">اسم الضيف / المدعو <span class="text-rose-500">*</span></label>
-                                <input type="text" name="external_name" id="external_name" value="{{ old('external_name') }}" class="inv-input w-full px-4 py-2.5 text-sm" placeholder="مثال: أبو فهد أو عبدالله الشمري">
+                                <input type="text" name="external_name" id="external_name" value="{{ old('external_name') }}" class="inv-input w-full px-4 py-2.5 text-sm" aria-label="اسم الضيف / المدعو" aria-required="true" placeholder="اسم الضيف / المدعو">
                             </div>
                             <div>
-                                <label for="external_phone" class="block text-xs font-bold inv-muted mb-1">رقم الواتساب <span class="text-rose-500">*</span></label>
                                 <div class="flex items-center gap-2" dir="ltr">
                                     <select name="external_country_code" id="external_country_code" class="inv-input px-3 py-2.5 text-xs font-mono">
                                         <option value="+966" {{ old('external_country_code', '+966') === '+966' ? 'selected' : '' }}>🇸🇦 +966 (السعودية)</option>
@@ -462,7 +458,7 @@
                                         <option value="+44" {{ old('external_country_code') === '+44' ? 'selected' : '' }}>🇬🇧 +44 (بريطانيا)</option>
                                         <option value="+1" {{ old('external_country_code') === '+1' ? 'selected' : '' }}>🇺🇸 +1 (أمريكا/كندا)</option>
                                     </select>
-                                    <input type="text" name="external_phone" id="external_phone" value="{{ old('external_phone') }}" class="inv-input flex-1 px-4 py-2.5 text-sm font-mono text-left" placeholder="501234567">
+                                    <input type="text" name="external_phone" id="external_phone" value="{{ old('external_phone') }}" class="inv-input flex-1 px-4 py-2.5 text-sm font-mono text-left" aria-label="رقم الواتساب" aria-required="true" inputmode="tel" placeholder="رقم الواتساب">
                                 </div>
                             </div>
                         </div>
@@ -843,22 +839,20 @@
                 iconBox.innerHTML = `<i class="fas ${icons[key] || 'fa-pen'} text-sm" aria-hidden="true"></i>`;
                 const inner = document.createElement('div');
                 inner.className = 'flex-1 min-w-0';
-                const label = document.createElement('label');
-                label.htmlFor = 'inv-var-' + key;
-                label.className = 'text-[11px] font-bold inv-muted mb-0.5 block';
-                label.textContent = field?.label || labels[key] || key;
+                const label = field?.label || labels[key] || key;
                 const input = document.createElement(prepared && field ? 'textarea' : 'input');
                 wrap.hidden = Boolean(prepared && field);
-                input.id = label.htmlFor;
+                input.id = 'inv-var-' + key;
                 input.name = 'template_vars[' + key + ']';
                 input.dataset.var = v;
                 input.className = 'tpl-var w-full bg-transparent font-bold text-sm focus:outline-none';
                 input.style.color = 'var(--inv-text)';
-                input.placeholder = label.textContent;
+                input.setAttribute('aria-label', label);
+                input.placeholder = label;
                 input.maxLength = 255;
                 input.value = Object.hasOwn(values, key) ? (values[key] ?? '') : (field?.default_text ?? '');
                 input.addEventListener('input', updatePreview);
-                inner.append(label, input);
+                inner.append(input);
                 wrap.append(iconBox, inner);
                 box.appendChild(wrap);
             });

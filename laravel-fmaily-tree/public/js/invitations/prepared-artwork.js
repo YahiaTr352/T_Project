@@ -119,17 +119,15 @@
         targets.replaceChildren();
         fieldList.replaceChildren();
         for (const field of fields) {
-            const label = document.createElement('label');
-            label.className = 'block text-sm font-bold';
-            label.textContent = field.label;
             const input = document.createElement('textarea');
-            input.className = 'mt-1 block w-full rounded-xl border p-2 font-normal';
+            input.className = 'block w-full rounded-xl border p-2 font-normal';
+            input.setAttribute('aria-label', field.label);
+            input.placeholder = field.label;
             input.rows = Math.max(1, Math.min(3, field.default_text.split('\n').length));
             input.maxLength = 255;
             input.value = byId('inv-var-' + field.key)?.value ?? field.default_text;
             input.addEventListener('input', schedulePreview);
-            label.append(input);
-            fieldList.append(label);
+            fieldList.append(input);
             inputs.set(field.key, input);
 
             if (![field.x, field.y, field.width, field.height].every(Number.isFinite)) continue;

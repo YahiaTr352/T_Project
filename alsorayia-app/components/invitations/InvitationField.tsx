@@ -1,4 +1,3 @@
-import { ThemedText } from '@/components/themed-text';
 import React from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
@@ -17,7 +16,6 @@ interface InvitationFieldProps {
   selection?: { start: number; end: number } | null;
   onSelectionChange?: (sel: { start: number; end: number }) => void;
   fontFamily?: string;
-  hideLabel?: boolean;
 }
 
 export function InvitationField({
@@ -35,17 +33,14 @@ export function InvitationField({
   selection,
   onSelectionChange,
   fontFamily,
-  hideLabel = false,
 }: InvitationFieldProps) {
   return (
     <View style={styles.wrap}>
-      {!hideLabel ? (
-        <ThemedText style={[styles.label, { color: mutedColor }]}>{label}</ThemedText>
-      ) : null}
       <TextInput
+        accessibilityLabel={label}
         value={value}
         onChangeText={onChangeText}
-        placeholder={placeholder}
+        placeholder={placeholder ?? label}
         placeholderTextColor={mutedColor}
         multiline={multiline}
         textAlign="right"
@@ -72,13 +67,6 @@ export function InvitationField({
 const styles = StyleSheet.create({
   wrap: {
     marginBottom: 12,
-  },
-  label: {
-    fontSize: 12.5,
-    fontFamily: 'Tajawal-Medium',
-    marginBottom: 6,
-    textAlign: 'right',
-    writingDirection: 'rtl',
   },
   input: {
     borderWidth: 1,

@@ -129,13 +129,6 @@ export const composerStyles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  varCardLabel: {
-    fontSize: 11,
-    fontFamily: 'Tajawal-Medium',
-    textAlign: 'right',
-    writingDirection: 'rtl',
-    marginBottom: 2,
-  },
   varCardInput: {
     fontSize: 13.5,
     fontFamily: 'Tajawal-Bold',
@@ -300,12 +293,6 @@ export const composerStyles = StyleSheet.create({
     fontFamily: 'Tajawal-Regular',
     lineHeight: 26,
   },
-  fieldLabel: {
-    fontSize: 12.5,
-    fontFamily: 'Tajawal-Medium',
-    marginBottom: 6,
-    textAlign: 'right',
-  },
   phoneInputRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -390,14 +377,11 @@ export const composerStyles = StyleSheet.create({
   },
   formatRow: {
     flexDirection: 'row',
+    direction: 'rtl',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     marginBottom: 8,
     marginTop: 2,
-  },
-  formatLabel: {
-    fontSize: 12.5,
-    fontFamily: 'Tajawal-Medium',
   },
   formatToolbar: {
     flexDirection: 'row',

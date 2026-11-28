@@ -13,8 +13,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { composerStyles } from './composerStyles';
 
-const PILL_HEIGHT = 36;
-const PLACEHOLDER_WIDTHS = [64, 70, 86, 69];
+const PILL_HEIGHT = 34;
+const PLACEHOLDER_WIDTHS = [63, 68, 83, 67];
 
 function SelectionShimmer({ isDark }: { isDark: boolean }) {
   const progress = useSharedValue(0);
@@ -29,8 +29,8 @@ function SelectionShimmer({ isDark }: { isDark: boolean }) {
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, animatedStyle]}>
       <LinearGradient
-        colors={['transparent', isDark ? 'rgba(167,243,208,0.12)' : 'rgba(255,255,255,0.36)', 'transparent']}
-        locations={[0.28, 0.5, 0.72]}
+        colors={['transparent', isDark ? 'rgba(167,243,208,0.08)' : 'rgba(255,255,255,0.24)', 'transparent']}
+        locations={[0.32, 0.5, 0.68]}
         start={{ x: 0, y: 0.65 }}
         end={{ x: 1, y: 0.35 }}
         style={StyleSheet.absoluteFill}
@@ -90,7 +90,7 @@ export function InvitationTypePills({ templates, selectedKey, palette, onSelect 
             style={({ pressed }) => [
               styles.pill,
               {
-                borderColor: selected ? palette.primary : palette.border,
+                borderColor: selected ? palette.borderStrong : palette.border,
                 backgroundColor: selected ? palette.pillBg : palette.surface,
                 opacity: pressed ? 0.82 : 1,
               },
@@ -99,7 +99,7 @@ export function InvitationTypePills({ templates, selectedKey, palette, onSelect 
             <View style={[styles.dot, { backgroundColor: dotColor }]} />
             <Text
               numberOfLines={1}
-              style={[styles.label, { color: selected ? palette.pillText : palette.text }]}>
+              style={[styles.label, { color: selected ? palette.pillText : palette.textSecondary }]}>
               {template.name}
             </Text>
           </Pressable>
@@ -111,8 +111,8 @@ export function InvitationTypePills({ templates, selectedKey, palette, onSelect 
 
 const styles = StyleSheet.create({
   scroll: { flexGrow: 0, marginBottom: 14 },
-  row: { flexDirection: 'row', gap: 6, alignItems: 'stretch' },
-  placeholders: { flexDirection: 'row', gap: 6, marginBottom: 14 },
+  row: { flexDirection: 'row', gap: 5, alignItems: 'stretch' },
+  placeholders: { flexDirection: 'row', gap: 5, marginBottom: 14 },
   cardPlaceholder: { flex: 1 },
   pillPlaceholder: { flexShrink: 1 },
   pill: {
@@ -128,6 +128,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
   },
-  dot: { width: 5, height: 5, borderRadius: 3 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
   label: { fontFamily: 'Tajawal-Bold', fontSize: 12, writingDirection: 'rtl' },
 });

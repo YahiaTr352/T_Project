@@ -48,15 +48,19 @@
             <div id="creativeFieldList" class="creative-editor-field-list"></div>
             <p id="creativeFieldsEmpty" class="creative-editor-hint">تظهر إعدادات الحقل بعد تحديد مكانه على التصميم.</p>
             <div id="creativeFieldSettings" hidden>
-                <label>اسم الحقل
-                    <input data-field-property="label" maxlength="60" list="creativeFieldLabels" placeholder="مثال: اسم المدعو">
+                <label>
+                    @if(empty($hideTextFieldLabels)) اسم الحقل @endif
+                    <input data-field-property="label" maxlength="60" list="creativeFieldLabels" aria-label="اسم الحقل"
+                        placeholder="{{ empty($hideTextFieldLabels) ? 'مثال: اسم المدعو' : 'اسم الحقل' }}">
                     <datalist id="creativeFieldLabels">
                         <option value="اسم المدعو"></option><option value="اسم العريس"></option><option value="اسم العروس"></option>
                         <option value="التاريخ"></option><option value="الوقت"></option><option value="المكان"></option>
                     </datalist>
                 </label>
-                <label>النص
-                    <textarea data-field-property="text" rows="2" maxlength="255" placeholder="مثال: أحمد محمد"></textarea>
+                <label>
+                    @if(empty($hideTextFieldLabels)) النص @endif
+                    <textarea data-field-property="text" rows="2" maxlength="255" aria-label="النص"
+                        placeholder="{{ empty($hideTextFieldLabels) ? 'مثال: أحمد محمد' : 'اكتب النص هنا' }}"></textarea>
                 </label>
                 <div class="creative-editor-settings-grid">
                     <label>الخط <select data-field-property="fontFamily"><option value="tajawal">تجوال</option><option value="amiri">أميري</option></select></label>

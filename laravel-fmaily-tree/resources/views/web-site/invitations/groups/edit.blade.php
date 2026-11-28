@@ -21,12 +21,10 @@
                     <span class="inv-section-title"><span class="inv-dot"></span>بيانات المجموعة</span>
                 </div>
                 <div>
-                    <label class="block text-xs font-bold inv-muted mb-1.5">اسم المجموعة</label>
-                    <input type="text" name="name" required value="{{ old('name', $group->name) }}" class="inv-input w-full px-4 py-3 text-sm font-medium">
+                    <input type="text" name="name" required value="{{ old('name', $group->name) }}" class="inv-input w-full px-4 py-3 text-sm font-medium" aria-label="اسم المجموعة" placeholder="اسم المجموعة">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold inv-muted mb-1.5">الوصف</label>
-                    <textarea name="description" rows="3" class="inv-input w-full px-4 py-3 text-sm font-medium">{{ old('description', $group->description) }}</textarea>
+                    <textarea name="description" rows="3" class="inv-input w-full px-4 py-3 text-sm font-medium" aria-label="الوصف (اختياري)" placeholder="الوصف (اختياري)">{{ old('description', $group->description) }}</textarea>
                 </div>
             </div>
 

@@ -285,7 +285,6 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
           ) : null}
           {current && !showPreview && target === undefined ? (
             <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-              <ThemedText style={[styles.label, { color: palette.text }]}>اسم الحقل</ThemedText>
               <TextInput
                 accessibilityLabel="اسم الحقل"
                 value={current.label}
@@ -296,7 +295,6 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
                 placeholderTextColor={palette.muted}
                 style={[styles.input, { color: palette.text, backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}
               />
-              <ThemedText style={[styles.label, { color: palette.text }]}>النص</ThemedText>
               <TextInput
                 accessibilityLabel="النص"
                 value={current.text}

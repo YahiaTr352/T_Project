@@ -104,7 +104,8 @@ test('opens the variable editor on request and submits the reviewed text and pos
   expect(screen.getByText('−')).toBeOnTheScreen();
   expect(screen.queryByLabelText('نص بديل للمعاينة')).toBeNull();
   expect(screen.queryByLabelText('استبدال الكتابة المطبوعة داخل هذا الحقل')).toBeNull();
-  expect(screen.getByText('اسم الحقل')).toHaveStyle({ writingDirection: 'rtl' });
+  expect(screen.queryByText('اسم الحقل')).toBeNull();
+  expect(screen.getByLabelText('اسم الحقل')).toHaveStyle({ writingDirection: 'rtl' });
   const save = () => screen.getByRole('button', { name: 'حفظ المتغيّرات' });
   expect(save()).toBeDisabled();
   fireEvent.changeText(screen.getByLabelText('اسم الحقل'), 'اسم المدعو');

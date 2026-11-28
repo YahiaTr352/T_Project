@@ -146,7 +146,6 @@ export function GroupFormModal({
                   label="اسم المجموعة"
                   value={name}
                   onChangeText={setName}
-                  placeholder="مثال: أعمامي وكبار العائلة"
                   mutedColor={muted}
                   textColor={palette.text}
                   cardBg={cardBg}
@@ -156,7 +155,6 @@ export function GroupFormModal({
                   label="الوصف (اختياري)"
                   value={description}
                   onChangeText={setDescription}
-                  placeholder="وصف قصير للمجموعة"
                   mutedColor={muted}
                   textColor={palette.text}
                   cardBg={cardBg}

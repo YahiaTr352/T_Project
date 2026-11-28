@@ -153,10 +153,11 @@ export function PreparedArtworkEditor({ imageUrl, fields, values, renderPreview,
                 styles.field,
                 { width: Math.min(540, window.width - 40), backgroundColor: palette.surface, borderColor: palette.border },
               ]}>
-              <ThemedText style={[styles.rtl, styles.fieldLabel, { color: palette.muted }]}>{field.label}</ThemedText>
               <TextInput
                 ref={(input) => { if (input) inputs.current.set(field.key, input); else inputs.current.delete(field.key); }}
                 accessibilityLabel={field.label}
+                placeholder={field.label}
+                placeholderTextColor={palette.muted}
                 maxLength={255}
                 multiline
                 value={draft[field.key]}
@@ -230,7 +231,6 @@ const styles = StyleSheet.create({
   stage: { position: 'relative', direction: 'ltr', borderRadius: 14, overflow: 'hidden' },
   hotspot: { position: 'absolute', borderWidth: 1.5 },
   field: { gap: 6, borderWidth: 1, borderRadius: 18, padding: 12 },
-  fieldLabel: { fontFamily: 'Tajawal-Bold', fontSize: 13 },
   retryBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
   input: { borderWidth: 1, borderRadius: 12, padding: 10, minHeight: 48, fontSize: 15, fontFamily: 'Tajawal-Medium' },
   rtl: { writingDirection: 'rtl', textAlign: 'right' },

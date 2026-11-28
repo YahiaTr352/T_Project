@@ -62,9 +62,8 @@
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
-                    <label for="submissionName" class="block text-xs font-bold inv-muted mb-1.5">اسم التصميم (اختياري)</label>
                     <input id="submissionName" name="name" value="{{ old('name') }}" maxlength="255"
-                        placeholder="مثال: بطاقة زفاف الياسمين"
+                        aria-label="اسم التصميم (اختياري)" placeholder="اسم التصميم (اختياري)"
                         class="inv-input w-full px-4 py-3 text-sm font-medium">
                 </div>
                 <div>
@@ -82,7 +81,7 @@
                 </div>
             </div>
 
-            @include('web-site.invitations.partials.creative-field-editor')
+            @include('web-site.invitations.partials.creative-field-editor', ['hideTextFieldLabels' => true])
 
             <div class="creative-editor-footer pt-2 border-t" style="border-color: var(--inv-border);">
                 <label class="flex items-center gap-2.5 text-sm inv-text-sec cursor-pointer">

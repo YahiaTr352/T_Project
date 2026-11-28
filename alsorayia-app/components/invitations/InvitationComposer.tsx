@@ -612,11 +612,10 @@ export function InvitationComposer({
           />
 
           <InvitationField
-            label="العنوان"
+            label="عنوان الدعوة"
             fontFamily={invitationTextFont}
             value={title}
             onChangeText={setTitle}
-            placeholder="دعوة لحضور مناسبة عائلية"
             mutedColor={muted}
             textColor={palette.text}
             cardBg={palette.surfaceAlt}
@@ -624,17 +623,19 @@ export function InvitationComposer({
           />
 
           <View style={styles.formatRow}>
-            <ThemedText style={[styles.formatLabel, { color: muted }]}>نص الرسالة · تنسيق النص</ThemedText>
             <View style={[styles.formatToolbar, { backgroundColor: palette.toolbarBg }]}>
               {([
-                { mark: '*', label: 'B', extra: { fontWeight: '700' as const } },
-                { mark: '_', label: 'I', extra: { fontStyle: 'italic' as const } },
-                { mark: '~', label: 'S', extra: { textDecorationLine: 'line-through' as const } },
-              ] as const).map(({ mark, label, extra }) => {
+                { mark: '*', label: 'B', name: 'خط عريض', extra: { fontWeight: '700' as const } },
+                { mark: '_', label: 'I', name: 'خط مائل', extra: { fontStyle: 'italic' as const } },
+                { mark: '~', label: 'S', name: 'خط يتوسطه شطب', extra: { textDecorationLine: 'line-through' as const } },
+              ] as const).map(({ mark, label, name, extra }) => {
                 const isActive = activeFormatMark === mark;
                 return (
                   <TouchableOpacity
                     key={mark}
+                    accessibilityRole="button"
+                    accessibilityLabel={name}
+                    accessibilityState={{ selected: isActive }}
                     style={[
                       styles.formatBtn,
                       isActive && { backgroundColor: palette.toolbarActive },
@@ -649,7 +650,6 @@ export function InvitationComposer({
 
           <InvitationField
             label="نص الرسالة"
-            hideLabel
             fontFamily={invitationTextFont}
             value={body}
             onChangeText={setBody}
@@ -731,10 +731,8 @@ export function InvitationComposer({
                       <Ionicons name={getVarFieldIcon(key)} size={18} color={palette.primary} />
                     </View>
                     <View style={styles.varCardBody}>
-                      <Text style={[styles.varCardLabel, { color: palette.muted }]}>
-                        {templateVarLabel(key)}
-                      </Text>
                       <TextInput
+                        accessibilityLabel={templateVarLabel(key)}
                         value={templateVars[key] ?? ''}
                         onChangeText={(text) =>
                           setTemplateVars((prev) => ({ ...prev, [key]: text }))
@@ -961,7 +959,6 @@ export function InvitationComposer({
               label="اسم الضيف / المدعو"
               value={externalName}
               onChangeText={setExternalName}
-              placeholder="مثال: د. محمد العلي أو أبو فهد"
               mutedColor={muted}
               textColor={palette.text}
               cardBg={palette.surfaceAlt}
@@ -969,9 +966,6 @@ export function InvitationComposer({
             />
 
             <View style={{ marginBottom: 12 }}>
-              <ThemedText style={[styles.fieldLabel, { color: muted }]}>
-                رقم الواتساب
-              </ThemedText>
               <View
                 style={[
                   styles.phoneInputRow,
@@ -996,6 +990,7 @@ export function InvitationComposer({
                 />
 
                 <TextInput
+                  accessibilityLabel="رقم الواتساب"
                   style={[styles.phoneTextInput, { color: palette.text }]}
                   placeholder={selectedCountry.placeholder}
                   placeholderTextColor={muted}
