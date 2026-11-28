@@ -1,7 +1,7 @@
 import { PersonAvatar } from '@/components/invitations/PersonAvatar';
 import { invitationLogFontName } from '@/components/invitations/composer/typography';
 import { InvitationGradientButton } from '@/components/invitations/InvitationPrimitives';
-import { cardShadowStyle, getInvitationPalette } from '@/components/invitations/invitationTheme';
+import { cardShadowStyle, getInvitationLoadingFill, getInvitationPalette, type InvitationPalette } from '@/components/invitations/invitationTheme';
 import { ThemedText } from '@/components/themed-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { type ThemeColors } from '@/constants/theme';
@@ -120,6 +120,58 @@ export function normalizeChannels(
   return next;
 }
 
+function LogDetailLoading({ incoming, log, palette }: {
+  incoming: boolean;
+  log: InvitationLog | null;
+  palette: InvitationPalette;
+}) {
+  const fill = { backgroundColor: getInvitationLoadingFill(palette) };
+  const card = { backgroundColor: palette.surface, borderColor: palette.border };
+
+  return (
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={styles.scrollContent}
+      accessible
+      accessibilityLabel="جارٍ تحميل تفاصيل الدعوة"
+      accessibilityState={{ busy: true }}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {!incoming ? (
+          <View style={[styles.statusBox, styles.loadingCard, card]}>
+            <View style={[styles.loadingChip, fill]} />
+            <View style={[styles.loadingLine, fill, { width: '88%' }]} />
+            <View style={[styles.loadingTimeline, fill]} />
+          </View>
+        ) : null}
+        <View style={[styles.bodyBox, styles.loadingCard, card]}>
+          <View style={[styles.loadingLine, fill, { width: '78%', height: 22 }]} />
+          <View style={[styles.loadingLine, fill, { width: '58%' }]} />
+          <View style={[styles.loadingLine, fill, { width: '66%' }]} />
+          <View style={[styles.loadingChip, fill]} />
+        </View>
+        <View style={[styles.bodyBox, styles.loadingCard, card]}>
+          {log?.media_type === 'image' && log.media_url ? (
+            <View style={[styles.loadingImage, fill]} />
+          ) : null}
+          <View style={[styles.loadingLine, fill]} />
+          <View style={[styles.loadingLine, fill, { width: '90%' }]} />
+          <View style={[styles.loadingLine, fill, { width: '65%' }]} />
+        </View>
+        {incoming ? (
+          <View style={[styles.bodyBox, styles.loadingCard, card]}>
+            <View style={[styles.loadingLine, fill, { width: '42%' }]} />
+            <View style={[styles.loadingLine, fill, { width: '30%' }]} />
+            <View style={[styles.responseActions, { width: '100%' }]}>
+              <View style={[styles.loadingButton, fill]} />
+              <View style={[styles.loadingButton, fill]} />
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </ScrollView>
+  );
+}
+
 export function LogDetailModal({
   visible,
   onClose,
@@ -213,7 +265,7 @@ export function LogDetailModal({
           {error ? (
             <ThemedText style={[styles.date, styles.errorMessage, { color: palette.dangerText }]}>{error}</ThemedText>
           ) : loading || !log ? (
-            <ActivityIndicator color={palette.primary} style={{ marginVertical: 24 }} />
+            <LogDetailLoading incoming={incoming} log={log} palette={palette} />
           ) : (
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
               {!incoming ? (
@@ -541,6 +593,36 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 14,
     marginBottom: 14,
+  },
+  loadingCard: {
+    direction: 'rtl',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  loadingLine: {
+    width: '100%',
+    height: 14,
+    borderRadius: 7,
+  },
+  loadingChip: {
+    width: 90,
+    height: 28,
+    borderRadius: 10,
+  },
+  loadingTimeline: {
+    width: '100%',
+    height: 44,
+    borderRadius: 14,
+  },
+  loadingImage: {
+    width: '100%',
+    height: 300,
+    borderRadius: 12,
+  },
+  loadingButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
   },
   errorMessage: {
     padding: 18,

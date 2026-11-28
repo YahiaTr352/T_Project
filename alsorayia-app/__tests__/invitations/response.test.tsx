@@ -27,7 +27,12 @@ const invitation = {
   created_at: '2026-11-18T12:00:00Z',
 } satisfies InvitationLog;
 
-function renderLogs(log: InvitationLog, incoming: boolean, onItemUpdated = jest.fn()) {
+function renderLogs(
+  log: InvitationLog,
+  incoming: boolean,
+  onItemUpdated = jest.fn(),
+  onOpenDetail?: (id: number) => Promise<{ ok: true; notification: InvitationLog }>,
+) {
   render(
     <LogsTab
       incoming={incoming}
@@ -39,13 +44,35 @@ function renderLogs(log: InvitationLog, incoming: boolean, onItemUpdated = jest.
       hasMore={false}
       onRefresh={jest.fn()}
       onLoadMore={jest.fn()}
-      onOpenDetail={async () => ({ ok: true as const, notification: log })}
+      onOpenDetail={onOpenDetail ?? (async () => ({ ok: true as const, notification: log }))}
       onItemUpdated={onItemUpdated}
       colors={Colors.light}
       isDark={false}
     />
   );
 }
+
+test.each([true, false])('the details sheet shows placeholders until details load (incoming: %s)', async (incoming) => {
+  const put = jest.mocked(api.put);
+  put.mockClear();
+  const log = { ...invitation, invitation_response: null };
+  let finishLoading!: (value: { ok: true; notification: InvitationLog }) => void;
+  const details = new Promise<{ ok: true; notification: InvitationLog }>((resolve) => {
+    finishLoading = resolve;
+  });
+  renderLogs(log, incoming, jest.fn(), () => details);
+  const action = incoming ? 'عرض الدعوة والرد' : 'عرض التفاصيل';
+  fireEvent.press(screen.getByRole('button', { name: `${action}، ${invitation.title}` }));
+
+  expect(screen.getByLabelText('جارٍ تحميل تفاصيل الدعوة').props.accessibilityState).toEqual({ busy: true });
+  expect(screen.queryByText(invitation.body)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'قبول الدعوة' })).toBeNull();
+
+  await act(async () => finishLoading({ ok: true, notification: log }));
+  expect(await screen.findByText(invitation.body)).toBeOnTheScreen();
+  expect(screen.queryByLabelText('جارٍ تحميل تفاصيل الدعوة')).toBeNull();
+  expect(put).not.toHaveBeenCalled();
+});
 
 test.each([
   ['accepted', 'قبول الدعوة', 'تأكيد القبول', 'قبلت الدعوة'],
