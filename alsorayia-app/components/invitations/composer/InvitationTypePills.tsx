@@ -1,4 +1,4 @@
-import { cardShadowStyle, getTemplateVisualMeta, type InvitationPalette } from '@/components/invitations/invitationTheme';
+import { cardShadowStyle, getInvitationLoadingFill, getTemplateVisualMeta, type InvitationPalette } from '@/components/invitations/invitationTheme';
 import { ThemedText } from '@/components/themed-text';
 import type { InvitationTemplate } from '@/lib/api/invitations';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -36,7 +36,7 @@ export function InvitationTypeSkeleton({ palette, visualTemplates, pillTemplates
   const hasTemplates = visualTemplates.length > 0 || pillTemplates.length > 0;
   const visualKeys = hasTemplates ? visualTemplates.map(({ key }) => key) : DEFAULT_VISUAL_KEYS;
   const pills = hasTemplates ? pillTemplates : DEFAULT_PILLS;
-  const backgroundColor = palette.isDark ? palette.surfaceSoft : palette.border;
+  const backgroundColor = getInvitationLoadingFill(palette);
 
   return (
     <View accessible accessibilityLabel="جارٍ تحميل أنواع الدعوات" accessibilityState={{ busy: true }}>

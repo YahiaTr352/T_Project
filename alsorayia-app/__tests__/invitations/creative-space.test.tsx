@@ -6,7 +6,7 @@ import { Colors } from '@/constants/theme';
 import { fetchMyCreatives, previewCreativeUpload, uploadCreative } from '@/lib/api/invitations';
 import { ImageViewerModal } from '@/components/ui/zoomable-image';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { FlatList, I18nManager, Modal, StyleSheet } from 'react-native';
+import { ActivityIndicator, FlatList, I18nManager, Modal, StyleSheet } from 'react-native';
 
 jest.mock('axios', () => ({ isAxiosError: jest.fn() }));
 jest.mock('expo-router', () => ({
@@ -188,6 +188,26 @@ test('shows the fullscreen template grid and preserves selection, preview, and c
   fireEvent.press(screen.getByRole('button', { name: 'إلغاء' }));
   fireEvent.press(screen.getByRole('button', { name: 'إغلاق قوالب الصور' }));
   expect(onClose).toHaveBeenCalledTimes(2);
+  unmount();
+});
+
+test('uses a text-free placeholder grid and centers the empty template message', () => {
+  const props = { visible: true, onClose: jest.fn(), creatives: [], tempCreativeId: null, onSelect: jest.fn(), onConfirm: jest.fn() };
+  const { rerender, unmount } = render(<CreativePickerModal {...props} loading />);
+  const list = screen.UNSAFE_getByType(FlatList);
+  expect(list.props.data).toHaveLength(4);
+  expect(list.props.accessibilityState.busy).toBe(true);
+  expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+  expect(screen.queryByText('قالب صورة')).toBeNull();
+  const labels = screen.getAllByText('قالب صورة', { includeHiddenElements: true });
+  expect(labels).toHaveLength(4);
+  labels.forEach((label) => expect(label).not.toBeVisible());
+  expect(screen.getByRole('button', { name: 'متابعة بدون قالب' })).toBeDisabled();
+
+  rerender(<CreativePickerModal {...props} loading={false} />);
+  expect(screen.getByText('لا توجد قوالب معتمدة لهذا النوع من الدعوات.')).toBeVisible();
+  expect(screen.getByTestId('creative-picker-empty')).toHaveStyle({ flex: 1, alignItems: 'center', justifyContent: 'center' });
+  expect(screen.getByRole('button', { name: 'متابعة بدون قالب' })).toBeEnabled();
   unmount();
 });
 

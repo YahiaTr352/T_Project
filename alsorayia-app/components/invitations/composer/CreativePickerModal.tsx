@@ -1,5 +1,5 @@
 import { InvitationGradientButton } from '@/components/invitations/InvitationPrimitives';
-import { cardShadowStyle, getInvitationPalette } from '@/components/invitations/invitationTheme';
+import { cardShadowStyle, getInvitationLoadingFill, getInvitationPalette } from '@/components/invitations/invitationTheme';
 import { ThemedText } from '@/components/themed-text';
 import { ImageViewerModal, type ViewerImage } from '@/components/ui/zoomable-image';
 import { creativePreviewImage, type CreativeTemplate } from '@/lib/api/invitations';
@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, View, useColorScheme } from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 interface CreativePickerModalProps {
@@ -21,6 +21,8 @@ interface CreativePickerModalProps {
   onConfirm: () => void;
 }
 
+const LOADING_TILES: CreativeTemplate[] = [{ id: -1 }, { id: -2 }, { id: -3 }, { id: -4 }];
+
 export function CreativePickerModal({
   visible,
   onClose,
@@ -32,6 +34,7 @@ export function CreativePickerModal({
   onConfirm,
 }: CreativePickerModalProps) {
   const palette = getInvitationPalette(useColorScheme() === 'dark');
+  const loadingFill = getInvitationLoadingFill(palette);
   const [preview, setPreview] = useState<ViewerImage | null>(null);
   const [failedImages, setFailedImages] = useState<string[]>([]);
   const closePreview = () => setPreview(null);
@@ -73,28 +76,45 @@ export function CreativePickerModal({
           </View>
 
           <LinearGradient colors={palette.bgGradient} style={styles.body}>
-            {loading ? (
-              <View style={styles.centered}>
-                <ActivityIndicator accessibilityLabel="جارٍ تحميل قوالب الصور" color={palette.primary} />
+            {!loading && creatives.length === 0 ? (
+              <View testID="creative-picker-empty" style={styles.centered}>
+                <View style={[styles.emptyIcon, { backgroundColor: palette.surface, borderColor: palette.pillBorder }]}>
+                  <Ionicons name="images-outline" size={24} color={palette.primary} />
+                </View>
+                <ThemedText accessibilityLiveRegion="polite" style={[styles.empty, { color: palette.textSecondary }]}>
+                  لا توجد قوالب معتمدة لهذا النوع من الدعوات.
+                </ThemedText>
               </View>
             ) : (
               <FlatList
+                accessible={loading}
+                accessibilityLabel={loading ? 'جارٍ تحميل قوالب الصور' : undefined}
+                accessibilityState={loading ? { busy: true } : undefined}
                 style={styles.list}
                 contentContainerStyle={styles.grid}
                 columnWrapperStyle={styles.columns}
-                data={creatives}
+                data={loading && creatives.length === 0 ? LOADING_TILES : creatives}
                 extraData={tempCreativeId}
                 numColumns={2}
                 keyExtractor={(creative) => String(creative.id)}
                 showsVerticalScrollIndicator={false}
-                ListEmptyComponent={(
-                  <ThemedText style={[styles.empty, { color: palette.muted }]}>
-                    لا توجد قوالب معتمدة لهذا النوع من الدعوات.
-                  </ThemedText>
-                )}
                 renderItem={({ item: creative }) => {
-                  const selected = tempCreativeId === creative.id;
                   const name = creative.name || 'قالب صورة';
+                  if (loading) {
+                    return (
+                      <View
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
+                        style={[styles.tile, { backgroundColor: loadingFill, borderColor: loadingFill }]}>
+                        <View style={styles.hiddenTileContent}>
+                          <View style={styles.imageFrame} />
+                          <ThemedText style={styles.name} numberOfLines={2}>{name}</ThemedText>
+                        </View>
+                      </View>
+                    );
+                  }
+
+                  const selected = tempCreativeId === creative.id;
                   const image = creativePreviewImage(creative, failedImages);
 
                   return (
@@ -195,11 +215,13 @@ const styles = StyleSheet.create({
   subtitle: { fontFamily: 'Tajawal-Medium', fontSize: 13, lineHeight: 19 },
   close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 24 },
+  emptyIcon: { width: 48, height: 48, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   list: { flex: 1, width: '100%', maxWidth: 680, alignSelf: 'center' },
   grid: { padding: 14, gap: 12, flexGrow: 1 },
   columns: { flexDirection: 'row', justifyContent: 'space-between' },
   tile: { width: '48.6%', borderWidth: 1, borderRadius: 22, padding: 7, position: 'relative' },
+  hiddenTileContent: { opacity: 0 },
   pressed: { opacity: 0.86 },
   imageFrame: { aspectRatio: 0.92, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   name: { fontFamily: 'Tajawal-Bold', fontSize: 15, lineHeight: 21, textAlign: 'center', marginVertical: 7 },
@@ -209,7 +231,7 @@ const styles = StyleSheet.create({
   },
   selected: { top: 8, end: 8 },
   expand: { top: 15, start: 15, backgroundColor: 'rgba(15, 36, 28, 0.76)' },
-  empty: { fontSize: 14, textAlign: 'center', marginTop: 28 },
+  empty: { fontFamily: 'Tajawal-Medium', fontSize: 15, lineHeight: 22, textAlign: 'center', maxWidth: 300 },
   hint: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     borderWidth: 1, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12,

@@ -134,6 +134,10 @@ export function getInvitationPalette(isDark: boolean): InvitationPalette {
   return isDark ? DARK_PALETTE : LIGHT_PALETTE;
 }
 
+export function getInvitationLoadingFill(palette: InvitationPalette): string {
+  return palette.isDark ? palette.surfaceSoft : palette.border;
+}
+
 export const INVITATION_IMAGES = {
   event_invitation: require('@/assets/images/invitations/event-invitation.jpg') as ImageSourcePropType,
   wedding: require('@/assets/images/invitations/wedding.jpg') as ImageSourcePropType,
