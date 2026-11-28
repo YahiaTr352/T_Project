@@ -264,7 +264,8 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontFamily: 'Tajawal-Medium',
     marginBottom: 6,
-    textAlign: 'right',
+    textAlign: 'auto',
+    writingDirection: 'rtl',
   },
   pickBtn: {
     flexDirection: 'row',
