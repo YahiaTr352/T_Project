@@ -412,26 +412,27 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
               styles.designCard,
               cardShadowStyle(palette),
               {
-                backgroundColor: isRejected ? palette.dangerBg : palette.surface,
+                backgroundColor: palette.surface,
                 borderColor: isRejected ? palette.dangerBorder : palette.border,
               },
             ]}>
-            <Pressable
-              style={styles.designRow}
-              disabled={!image}
-              accessible={Boolean(image)}
-              accessibilityRole={image ? 'button' : undefined}
-              accessibilityLabel={image ? `معاينة ${designName}` : undefined}
-              onPress={() => { if (image) setPreviewImage({ ...image, title: designName }); }}>
+            <View style={styles.designRow}>
               {image ? (
-                <View style={[styles.thumbFrame, { borderColor: palette.border, backgroundColor: palette.surfaceAlt }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`معاينة ${designName}`}
+                  onPress={() => setPreviewImage({ ...image, title: designName })}
+                  style={[styles.thumbFrame, { borderColor: palette.border, backgroundColor: palette.surfaceAlt }]}>
                   <Image
                     source={image}
                     style={styles.thumbnail}
                     contentFit="cover"
                     onError={() => setFailedImages((previous) => [...previous, image.uri])}
                   />
-                </View>
+                  <View style={styles.thumbExpand} pointerEvents="none">
+                    <Ionicons name="expand-outline" size={12} color="#FFFFFF" />
+                  </View>
+                </Pressable>
               ) : null}
 
               <View style={styles.designInfo}>
@@ -452,9 +453,8 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
                 <View style={[styles.statusBadge, { backgroundColor: statusTheme.bg, borderColor: statusTheme.border }]}>
                   <Text style={[styles.statusBadgeText, { color: statusTheme.text }]}>{statusLabel}</Text>
                 </View>
-                {image ? <Ionicons name="expand-outline" size={16} color={palette.muted} /> : null}
               </View>
-            </Pressable>
+            </View>
 
             {design.awaits_publication_consent ? (
               <Pressable
@@ -568,6 +568,10 @@ const styles = StyleSheet.create({
   designCard: { direction: 'rtl', borderWidth: 1, borderRadius: 18, padding: 12, gap: 10 },
   designRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumbFrame: { width: 58, height: 58, borderRadius: 14, borderWidth: 1, overflow: 'hidden', flexShrink: 0 },
+  thumbExpand: {
+    position: 'absolute', top: 4, end: 4, width: 20, height: 20, borderRadius: 7,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(15, 36, 28, 0.72)',
+  },
   thumbnail: { width: '100%', height: '100%' },
   designInfo: { flex: 1, minWidth: 0, gap: 2 },
   rejectionText: { fontFamily: 'Tajawal-Medium', fontSize: 12, lineHeight: 18, textAlign: arabicTextAlign, writingDirection: 'rtl', marginTop: 2 },
