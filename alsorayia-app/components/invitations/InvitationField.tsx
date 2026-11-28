@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { getInvitationPalette } from './invitationTheme';
 
 interface InvitationFieldProps {
   label: string;
@@ -34,9 +35,13 @@ export function InvitationField({
   onSelectionChange,
   fontFamily,
 }: InvitationFieldProps) {
+  const palette = getInvitationPalette(useColorScheme() === 'dark');
   return (
     <View style={styles.wrap}>
       <TextInput
+        cursorColor={palette.primary}
+        selectionColor={palette.primary}
+        selectionHandleColor={palette.primary}
         accessibilityLabel={label}
         value={value}
         onChangeText={onChangeText}

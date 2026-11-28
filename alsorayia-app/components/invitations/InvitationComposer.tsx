@@ -752,6 +752,9 @@ export function InvitationComposer({
                     </View>
                     <View style={styles.varCardBody}>
                       <TextInput
+                        cursorColor={palette.primary}
+                        selectionColor={palette.primary}
+                        selectionHandleColor={palette.primary}
                         accessibilityLabel={templateVarLabel(key)}
                         value={templateVars[key] ?? ''}
                         onChangeText={(text) =>
@@ -1028,6 +1031,9 @@ export function InvitationComposer({
                 />
 
                 <TextInput
+                  cursorColor={palette.primary}
+                  selectionColor={palette.primary}
+                  selectionHandleColor={palette.primary}
                   accessibilityLabel="رقم الواتساب"
                   style={[styles.phoneTextInput, { color: palette.text }]}
                   placeholder={selectedCountry.placeholder}
@@ -1125,6 +1131,7 @@ export function InvitationComposer({
       ) : null}
 
       <CountryPickerModal
+        inputAccentColor={palette.primary}
         visible={countryPickerVisible}
         selectedCountry={selectedCountry}
         onSelect={(c) => {

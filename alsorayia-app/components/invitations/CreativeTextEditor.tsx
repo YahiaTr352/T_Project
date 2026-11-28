@@ -161,6 +161,9 @@ export function CreativeTextEditor({ colors, artwork, field, initialLayout, onCl
                   <ThemedText style={{ color: palette.text }}>−</ThemedText>
                 </Pressable>
                 <TextInput accessibilityLabel={`${label} (%)`} inputMode="decimal" maxLength={12}
+                  cursorColor={palette.primary}
+                  selectionColor={palette.primary}
+                  selectionHandleColor={palette.primary}
                   value={draft?.key === key ? draft.value : String(activeFormat[key])}
                   onChangeText={(value) => {
                     setDraft({ key, value });

@@ -159,6 +159,9 @@ export function PreparedArtworkEditor({ imageUrl, fields, values, renderPreview,
                 { width: Math.min(540, window.width - 40), backgroundColor: palette.surface, borderColor: palette.border },
               ]}>
               <TextInput
+                cursorColor={palette.primary}
+                selectionColor={palette.primary}
+                selectionHandleColor={palette.primary}
                 ref={(input) => { if (input) inputs.current.set(field.key, input); else inputs.current.delete(field.key); }}
                 accessibilityLabel={field.label}
                 placeholder={field.label}

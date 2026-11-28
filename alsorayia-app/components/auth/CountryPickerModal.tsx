@@ -26,6 +26,7 @@ interface CountryPickerModalProps {
   selectedCountry: CountryCodeItem;
   onSelect: (country: CountryCodeItem) => void;
   onClose: () => void;
+  inputAccentColor?: string;
 }
 
 export function CountryPickerModal({
@@ -33,6 +34,7 @@ export function CountryPickerModal({
   selectedCountry,
   onSelect,
   onClose,
+  inputAccentColor,
 }: CountryPickerModalProps) {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -134,6 +136,9 @@ export function CountryPickerModal({
               >
                 <MaterialIcons name="search" size={22} color={colors.icon} />
                 <TextInput
+                  cursorColor={inputAccentColor}
+                  selectionColor={inputAccentColor}
+                  selectionHandleColor={inputAccentColor}
                   style={[styles.searchInput, { color: colors.text }]}
                   placeholder="ابحث بالاسم أو برمز الدولة (مثال: مصر، 20، 966)..."
                   placeholderTextColor={colors.icon}

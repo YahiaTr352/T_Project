@@ -795,6 +795,9 @@ export function RecipientPickerModal({
                   ]}>
                   <Ionicons name="search" size={16} color={muted} />
                   <TextInput
+                    cursorColor={palette.primary}
+                    selectionColor={palette.primary}
+                    selectionHandleColor={palette.primary}
                     value={query}
                     onChangeText={setQuery}
                     placeholder="ابحث بالاسم..."

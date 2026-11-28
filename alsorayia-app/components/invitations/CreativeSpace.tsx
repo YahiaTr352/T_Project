@@ -248,6 +248,9 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
         </View>
 
         <TextInput
+          cursorColor={palette.primary}
+          selectionColor={palette.primary}
+          selectionHandleColor={palette.primary}
           accessibilityLabel="اسم التصميم"
           editable={!saving}
           value={name}

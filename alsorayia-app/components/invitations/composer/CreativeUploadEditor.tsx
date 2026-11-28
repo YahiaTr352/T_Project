@@ -293,6 +293,9 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
           {current && !showPreview && target === undefined ? (
             <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
               <TextInput
+                cursorColor={palette.primary}
+                selectionColor={palette.primary}
+                selectionHandleColor={palette.primary}
                 accessibilityLabel="اسم الحقل"
                 value={current.label}
                 onChangeText={(label) => update({ label })}
@@ -303,6 +306,9 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
                 style={[styles.input, { color: palette.text, backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}
               />
               <TextInput
+                cursorColor={palette.primary}
+                selectionColor={palette.primary}
+                selectionHandleColor={palette.primary}
                 accessibilityLabel="النص"
                 value={current.text}
                 onChangeText={(text) => update({ text })}
