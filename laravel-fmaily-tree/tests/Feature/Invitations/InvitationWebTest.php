@@ -30,7 +30,11 @@ class InvitationWebTest extends TestCase
     {
         $this->get('/invitations')
             ->assertOk()
-            ->assertSee('مجموعات الدعوات والإرسال');
+            ->assertSee('مجموعات الدعوات والإرسال')
+            ->assertSee('data-inv-theme="light"', false)
+            ->assertSee('<meta name="color-scheme" content="light">', false)
+            ->assertDontSee('prefers-color-scheme: dark', false)
+            ->assertDontSee('invitations-theme', false);
 
         $this->withSession([
             'site_password_verified' => true,
