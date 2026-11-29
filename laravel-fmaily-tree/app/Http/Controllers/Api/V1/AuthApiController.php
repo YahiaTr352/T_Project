@@ -215,6 +215,7 @@ class AuthApiController extends Controller
                 'data' => [
                     'phone' => $result['phone'],
                     'expires_in' => $result['expires_in'],
+                    'otp_delivered' => $result['otp_delivered'] ?? true,
                     'is_child' => $result['is_child'] ?? false,
                     'child_name' => $result['child_name'] ?? null,
                     'guardian_relation' => $result['guardian_relation'] ?? null,

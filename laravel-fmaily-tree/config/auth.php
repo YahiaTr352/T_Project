@@ -136,4 +136,10 @@ return [
         FILTER_VALIDATE_BOOLEAN
     ),
 
+    'app_review_whatsapp_otp' => [
+        'person_id' => env('APP_REVIEW_OTP_PERSON_ID'),
+        'phone' => env('APP_REVIEW_OTP_PHONE'),
+        'code' => env('APP_REVIEW_OTP_CODE'),
+    ],
+
 ];

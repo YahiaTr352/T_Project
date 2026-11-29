@@ -2,6 +2,7 @@
 
 namespace App\Services\Auth;
 
+use App\Models\Person;
 use App\Services\SiteMobileAccessToken;
 use App\Services\UltramsgService;
 use Illuminate\Support\Facades\Cache;
@@ -39,6 +40,33 @@ class WhatsAppOtpService
             : self::DEV_FIXED_OTP;
     }
 
+    private function appReviewCodeFor(Person $person, string $phone): ?string
+    {
+        $review = config('auth.app_review_whatsapp_otp', []);
+        $personId = filter_var($review['person_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $code = (string) ($review['code'] ?? '');
+
+        if ($personId !== (int) $person->id || $person->isChild() || !preg_match('/\A[0-9]{6}\z/', $code)) {
+            return null;
+        }
+
+        $configuredPhone = $this->whatsappLookup->canonicalMobile((string) ($review['phone'] ?? ''));
+
+        return $configuredPhone !== null && $phone === '+' . $configuredPhone ? $code : null;
+    }
+
+    private function isCurrentAppReviewChallenge(string $phone, array $challenge): bool
+    {
+        $person = $this->whatsappLookup->findPersonByWhatsapp($phone);
+        if (!$person || (int) $person->id !== (int) ($challenge['person_id'] ?? 0)) {
+            return false;
+        }
+
+        $code = $this->appReviewCodeFor($person, $phone);
+
+        return $code !== null && hash_equals($code, (string) $challenge['code']);
+    }
+
     /**
      * توحيد وتطبيص رقم الهاتف.
      */
@@ -66,7 +94,7 @@ class WhatsAppOtpService
     }
 
     /**
-     * @return array{success: bool, phone?: string, expires_in?: int, message?: string, code?: ?string, is_child?: bool, child_id?: int, child_name?: string, guardian_relation?: string, masked_guardian_phone?: string}
+     * @return array{success: bool, phone?: string, expires_in?: int, message?: string, code?: ?string, is_child?: bool, child_id?: int, child_name?: string, guardian_relation?: string, masked_guardian_phone?: string, otp_delivered?: bool}
      */
     public function sendOtp(string $rawPhone): array
     {
@@ -150,7 +178,8 @@ class WhatsAppOtpService
         }
 
         $phone = $this->normalizePhone($rawPhone);
-        $code = self::generateOtpCode();
+        $reviewCode = $this->appReviewCodeFor($lookup['person'], $phone);
+        $code = $reviewCode ?? self::generateOtpCode();
         $cacheKey = 'whatsapp_otp:' . md5($phone);
 
         try {
@@ -159,9 +188,10 @@ class WhatsAppOtpService
                 'phone' => $phone,
                 'person_id' => $lookup['person']->id,
                 'created_at' => now()->timestamp,
+                'app_review' => $reviewCode !== null,
             ], now()->addSeconds(self::OTP_EXPIRATION_SECONDS));
 
-            if (!$this->dispatchWhatsAppMessage($phone, $code)) {
+            if ($reviewCode === null && !$this->dispatchWhatsAppMessage($phone, $code)) {
                 Cache::forget($cacheKey);
 
                 return [
@@ -183,7 +213,8 @@ class WhatsAppOtpService
             'success' => true,
             'phone' => $phone,
             'expires_in' => self::OTP_EXPIRATION_SECONDS,
-            'message' => 'تم إرسال كود التحقق عبر الواتساب بنجاح.',
+            'otp_delivered' => $reviewCode === null && self::isOtpDeliveryEnabled(),
+            'message' => $reviewCode === null ? 'تم إرسال كود التحقق عبر الواتساب بنجاح.' : 'أدخل رمز التحقق المخصص لحساب المراجعة.',
         ];
     }
 
@@ -199,7 +230,8 @@ class WhatsAppOtpService
 
         $isValidCode = $storedData
             && isset($storedData['code'])
-            && hash_equals((string) $storedData['code'], (string) $inputCode);
+            && hash_equals((string) $storedData['code'], (string) $inputCode)
+            && (empty($storedData['app_review']) || $this->isCurrentAppReviewChallenge($phone, $storedData));
 
         if (!$isValidCode) {
             return [
@@ -211,7 +243,7 @@ class WhatsAppOtpService
 
         $isChild = !empty($storedData['is_child']);
         $personId = (int) ($storedData['person_id'] ?? 0);
-        $person = \App\Models\Person::find($personId);
+        $person = Person::find($personId);
 
         if (!$person) {
             return [

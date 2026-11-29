@@ -148,6 +148,7 @@ export function LockScreen() {
   // ---------------- حالة الواتساب OTP والدول ولوحة المفاتيح ----------------
   const [phone, setPhone] = useState('');
   const [submittedPhone, setSubmittedPhone] = useState('');
+  const [otpDelivered, setOtpDelivered] = useState(true);
   const [showCountryPicker, setShowCountryPicker] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
@@ -507,6 +508,7 @@ export function LockScreen() {
 
       if (res.success) {
         setSubmittedPhone(parentPhone);
+        setOtpDelivered(true);
         verifyingOtpRef.current = false;
         setVerifyingOtp(false);
         setOtpSent(true);
@@ -594,6 +596,7 @@ export function LockScreen() {
 
       if (res.success) {
         setSubmittedPhone(fullPhone);
+        setOtpDelivered(res.data?.otp_delivered !== false);
         if (res.is_child || res.data?.is_child) {
           setChildRedirectNotice({
             isChild: true,
@@ -1374,7 +1377,9 @@ export function LockScreen() {
                             ? `تم إرسال كود دخول (${selectedChild.first_name}) إلى واتساب ولي الأمر:`
                             : childRedirectNotice?.isChild
                             ? `تم إرسال كود التحقق إلى واتساب ${childRedirectNotice.guardianRelation || 'ولي الأمر'} لدخول (${childRedirectNotice.childName || 'الابن'}):`
-                            : 'تم إرسال كود التحقق إلى واتساب الرقم:'}
+                            : otpDelivered
+                            ? 'تم إرسال كود التحقق إلى واتساب الرقم:'
+                            : 'أدخل رمز التحقق المخصص لهذا الحساب:'}
                         </ThemedText>
                         <ThemedText style={styles.sentNoticePhone}>
                           {childRedirectNotice?.maskedPhone

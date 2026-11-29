@@ -88,6 +88,7 @@ export interface SendOtpResponse {
   data?: {
     phone: string;
     expires_in: number;
+    otp_delivered?: boolean;
     is_child?: boolean;
     child_name?: string;
     guardian_relation?: string;

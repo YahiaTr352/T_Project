@@ -115,6 +115,76 @@ class WhatsAppOtpDeliveryToggleTest extends TestCase
             ->assertJsonPath('data.person.id', $person->id);
     }
 
+    public function test_app_review_account_uses_its_fixed_code_without_delivery_and_can_enroll_biometrics(): void
+    {
+        $person = $this->createAdultWithWhatsapp('+966500000005');
+        $this->configureAppReviewOtp($person);
+        $this->mock(UltramsgService::class, fn ($mock) => $mock->shouldNotReceive('sendText'));
+
+        $verify = ['phone' => '0500000005', 'otp_code' => '111111', 'device_uuid' => 'app-review-device'];
+        $this->postJson('/api/v1/auth/whatsapp/verify-otp', $verify)->assertUnprocessable();
+        $send = $this->postJson('/api/v1/auth/whatsapp/send-otp', ['phone' => '+966500000005']);
+        $send->assertOk()->assertJsonPath('data.otp_delivered', false)->assertJsonPath('data.expires_in', 300);
+        $this->assertStringNotContainsString('111111', $send->getContent());
+
+        $login = $this->postJson('/api/v1/auth/whatsapp/verify-otp', $verify);
+        $login->assertOk()->assertJsonPath('data.person.id', $person->id)->assertJsonPath('data.auth_method', 'whatsapp');
+        $this->postJson('/api/v1/auth/whatsapp/verify-otp', $verify)->assertUnprocessable();
+        $this->withToken($login->json('data.access_token'))
+            ->postJson('/api/v1/auth/biometric-enrollment')->assertOk()
+            ->assertJsonStructure(['data' => ['biometric_token']]);
+    }
+
+    public function test_app_review_challenge_expires_and_stops_working_when_the_number_changes_owner(): void
+    {
+        $person = $this->createAdultWithWhatsapp('+966500000005');
+        $this->configureAppReviewOtp($person);
+        $this->mock(UltramsgService::class, fn ($mock) => $mock->shouldNotReceive('sendText'));
+        $send = ['phone' => '+966500000005'];
+        $verify = $send + ['otp_code' => '111111'];
+
+        $this->postJson('/api/v1/auth/whatsapp/send-otp', $send)->assertOk();
+        $this->travel(301)->seconds();
+        $this->postJson('/api/v1/auth/whatsapp/verify-otp', $verify)->assertUnprocessable();
+
+        $this->postJson('/api/v1/auth/whatsapp/send-otp', $send)->assertOk();
+        $newOwner = $this->createAdultWithWhatsapp('+966500000006');
+        $person->contactAccounts()->update(['person_id' => $newOwner->id]);
+        $this->postJson('/api/v1/auth/whatsapp/verify-otp', $verify)->assertUnprocessable();
+    }
+
+    public function test_app_review_exception_requires_both_the_configured_phone_and_member(): void
+    {
+        $review = $this->createAdultWithWhatsapp('+966500000006');
+        $this->createAdultWithWhatsapp('+966500000005');
+        $this->configureAppReviewOtp($review);
+        $this->mock(UltramsgService::class, function ($mock) {
+            $mock->shouldReceive('sendText')->once()->with('+966500000005', Mockery::any())->andReturn(['success' => true]);
+            $mock->shouldReceive('sendText')->once()->with('+966500000006', Mockery::any())->andReturn(['success' => true]);
+        });
+
+        foreach (['+966500000005', '+966500000006'] as $phone) {
+            $this->postJson('/api/v1/auth/whatsapp/send-otp', ['phone' => $phone])
+                ->assertOk()->assertJsonPath('data.otp_delivered', true);
+        }
+    }
+
+    private function createAdultWithWhatsapp(string $phone): Person
+    {
+        $person = Person::factory()->create(['birth_date' => '1995-01-01', 'death_date' => null]);
+        $person->contactAccounts()->create(['type' => 'whatsapp', 'value' => $phone]);
+
+        return $person;
+    }
+
+    private function configureAppReviewOtp(Person $person): void
+    {
+        config([
+            'auth.whatsapp_otp_send_enabled' => true,
+            'auth.app_review_whatsapp_otp' => ['person_id' => $person->id, 'phone' => '+966500000005', 'code' => '111111'],
+        ]);
+    }
+
     public function test_when_otp_delivery_disabled_face_new_device_skips_send_and_accepts_111111(): void
     {
         config(['auth.whatsapp_otp_send_enabled' => false]);
