@@ -64,7 +64,7 @@ export function LockScreen() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'] as ColorPalette;
   const isDark = colorScheme === 'dark';
-  const { authenticate } = useAuth();
+  const { authenticate, biometricEnabled, biometricBusy, biometricLabel, loginWithBiometrics } = useAuth();
 
   // قياسات وتناسب الشاشات المختلفة (آيفون 13 والشاشات المتنوعة)
   const cardWidth = Math.max(280, width - 32);
@@ -828,7 +828,7 @@ export function LockScreen() {
     }
   };
 
-  if (statusLoading) {
+  if (statusLoading && !biometricEnabled) {
     return (
       <View style={[styles.container, styles.centered, { backgroundColor: colors.background }]}>
         <ActivityIndicator size="large" color={silaTheme.primary} />
@@ -842,6 +842,7 @@ export function LockScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <KeyboardAvoidingView
+        pointerEvents={biometricBusy ? 'none' : 'auto'}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
         style={styles.container}
@@ -951,6 +952,46 @@ export function LockScreen() {
               ))}
             </View>
           </LinearGradient>
+
+          {biometricEnabled && (
+            <View style={styles.biometricSection}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={biometricLabel}
+                accessibilityState={{ busy: biometricBusy, disabled: biometricBusy }}
+                disabled={biometricBusy}
+                activeOpacity={0.85}
+                style={styles.biometricButton}
+                onPress={() => {
+                  setGlobalError(null);
+                  void loginWithBiometrics().catch((error: Error) => setGlobalError(error.message));
+                }}
+              >
+                <LinearGradient
+                  colors={['#145147', '#238352']}
+                  start={{ x: 1, y: 0 }}
+                  end={{ x: 0, y: 1 }}
+                  style={styles.biometricSurface}
+                >
+                  <View style={styles.biometricIcon}>
+                    {biometricBusy ? <ActivityIndicator color="#FFFFFF" /> : <MaterialIcons name="fingerprint" size={26} color="#FFFFFF" />}
+                  </View>
+                  <View style={styles.biometricCopy}>
+                    <ThemedText style={styles.biometricButtonText}>{biometricLabel}</ThemedText>
+                    <ThemedText style={styles.biometricHint}>
+                      {biometricBusy ? 'جارٍ التحقق من بصمة الجهاز…' : 'دخول سريع إلى حسابك على هذا الجهاز'}
+                    </ThemedText>
+                  </View>
+                  <MaterialIcons name="chevron-left" size={22} color="#C7E6D5" />
+                </LinearGradient>
+              </TouchableOpacity>
+              <View style={styles.biometricDivider}>
+                <View style={[styles.biometricDividerLine, { backgroundColor: colors.border }]} />
+                <ThemedText style={[styles.biometricDividerLabel, { color: colors.icon }]}>طرق دخول أخرى</ThemedText>
+                <View style={[styles.biometricDividerLine, { backgroundColor: colors.border }]} />
+              </View>
+            </View>
+          )}
 
           {/* ================= ERRORS DISPLAY ================= */}
           {globalError && (

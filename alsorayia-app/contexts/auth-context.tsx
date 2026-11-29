@@ -1,4 +1,7 @@
+import { useAlert } from '@/components/ui/AlertModal';
 import {
+  api,
+  API_BASE_URL,
   setOnSessionExpired,
   setOnSitePasswordRequired,
   setOnTokenRefreshed,
@@ -8,7 +11,16 @@ import {
   getSitePasswordStatus,
   revokeSitePassword,
 } from '@/lib/api/sitePasswordApi';
-import * as SecureStore from 'expo-secure-store';
+import {
+  getSessionItem, setSessionItem, removeSessionItem, clearStoredSession, writeSessionItems,
+} from '@/lib/auth/sessionStorage';
+import {
+  BIOMETRIC_LABEL, BIOMETRIC_MESSAGES, deleteBiometricCredential, enrollBiometricLogin,
+  enrollmentMatches, getBiometricAvailability, getBiometricEnrollment,
+  keepBiometricEnrollmentForAccount, migrateLegacyBiometricCredential, openBiometricSettings,
+  readBiometricCredential, rememberBiometricSetupChoice, shouldOfferBiometricSetup,
+  type BiometricStatus,
+} from '@/lib/auth/deviceBiometrics';
 import React, {
   createContext,
   useCallback,
@@ -17,9 +29,10 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, AppState } from 'react-native';
+import { getDeviceMetadata } from '@/lib/api/devices';
 
-import { refreshAuthToken, type AuthPerson } from '@/lib/api/authApi';
+import { refreshAuthToken, type AuthPerson, type AuthTokenResponse } from '@/lib/api/authApi';
 import { fetchMyProfile, type MyContact } from '@/lib/api/myProfile';
 import { logger } from '@/lib/utils/logger';
 import { clearWalkingLedger } from '@/lib/walking/ledger';
@@ -44,6 +57,16 @@ interface AuthContextType {
   logout: () => Promise<void>;
   user: AuthPerson | null;
   refreshIdentityProfile: () => Promise<boolean>;
+  biometricAvailable: boolean;
+  biometricEnabled: boolean;
+  biometricBusy: boolean;
+  biometricLabel: string;
+  biometricStatus: BiometricStatus;
+  biometricHasEnrollment: boolean;
+  biometricMessage: string;
+  enableBiometricLogin: () => Promise<void>;
+  disableBiometricLogin: () => Promise<void>;
+  loginWithBiometrics: () => Promise<void>;
 }
 
 // ==================== الثوابت ====================
@@ -62,10 +85,7 @@ const LEGACY_AUTH_TIME_KEY = 'app_auth_time';
 export const storage = {
   async getItem(key: string): Promise<string | null> {
     try {
-      if (Platform.OS === 'web') {
-        return localStorage.getItem(key);
-      }
-      return await SecureStore.getItemAsync(key);
+      return await getSessionItem(key);
     } catch (error) {
       logger.warn('Storage getItem error:', error);
       return null;
@@ -74,11 +94,7 @@ export const storage = {
 
   async setItem(key: string, value: string): Promise<boolean> {
     try {
-      if (Platform.OS === 'web') {
-        localStorage.setItem(key, value);
-        return true;
-      }
-      await SecureStore.setItemAsync(key, value);
+      await setSessionItem(key, value);
       return true;
     } catch (error) {
       logger.warn('Storage setItem error:', error);
@@ -88,11 +104,7 @@ export const storage = {
 
   async removeItem(key: string): Promise<boolean> {
     try {
-      if (Platform.OS === 'web') {
-        localStorage.removeItem(key);
-        return true;
-      }
-      await SecureStore.deleteItemAsync(key);
+      await removeSessionItem(key);
       return true;
     } catch (error) {
       logger.warn('Storage removeItem error:', error);
@@ -139,10 +151,22 @@ function mapToAuthPerson(
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { showAlert } = useAlert();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [lastAuthTime, setLastAuthTime] = useState<number | null>(null);
   const [user, setUser] = useState<AuthPerson | null>(null);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [biometricStatus, setBiometricStatus] = useState<BiometricStatus>('unavailable');
+  const [biometricHasEnrollment, setBiometricHasEnrollment] = useState(false);
+  const [biometricBusy, setBiometricBusy] = useState(false);
+  const biometricBusyRef = useRef(false);
+  const sessionVersion = useRef(0);
+  const biometricLabel = BIOMETRIC_LABEL;
+  const biometricMessage = biometricEnabled ? 'مفعّل على هذا الهاتف. يمكنك تسجيل الخروج والعودة بالوجه أو البصمة.'
+    : biometricHasEnrollment && biometricStatus === 'ready' ? 'التفعيل المحفوظ يخص حساباً أو خادماً آخر. أوقفه ثم فعّله للحساب الحالي.'
+      : BIOMETRIC_MESSAGES[biometricStatus];
 
   const hasIdentity = user?.id != null;
   const userRef = useRef<AuthPerson | null>(user);
@@ -150,33 +174,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     userRef.current = user;
   }, [user]);
 
-  const clearLocalSession = useCallback(async () => {
-    await storage.removeItem(SITE_ACCESS_TOKEN_KEY);
-    await storage.removeItem(SITE_REFRESH_TOKEN_KEY);
-    await storage.removeItem(SITE_TOKEN_EXPIRES_AT_KEY);
-    await storage.removeItem(USER_DATA_KEY);
+  const refreshBiometricState = useCallback(async () => {
+    const server = API_BASE_URL;
+    const [availability, enrollment] = await Promise.all([getBiometricAvailability(), getBiometricEnrollment()]);
+    if (server !== API_BASE_URL) return;
+    setBiometricStatus(availability.status);
+    setBiometricAvailable(availability.status === 'ready');
+    setBiometricHasEnrollment(!!enrollment);
+    const enabled = enrollmentMatches(enrollment, availability, server);
+    setBiometricEnabled(enabled);
+    return enabled;
+  }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshBiometricState().catch(() => {});
+    });
+    return () => subscription.remove();
+  }, [refreshBiometricState]);
+
+  const clearLocalSession = useCallback(async (forgetBiometrics = false) => {
+    sessionVersion.current += 1;
+    setSiteAccessToken(null);
+    userRef.current = null;
+    setLastAuthTime(null);
+    setUser(null);
+    setIsAuthenticated(false);
+    if (forgetBiometrics) {
+      await deleteBiometricCredential();
+      setBiometricEnabled(false);
+      setBiometricHasEnrollment(false);
+    }
+    await clearStoredSession();
     await storage.removeItem(LEGACY_AUTH_KEY);
     await storage.removeItem(LEGACY_AUTH_TIME_KEY);
     await clearWalkingLedger();
     resetWalkingSyncState();
-    setSiteAccessToken(null);
-    setLastAuthTime(null);
-    setUser(null);
-    setIsAuthenticated(false);
   }, []);
 
   const lock = useCallback(async () => {
-    await clearLocalSession();
+    await clearLocalSession(false);
   }, [clearLocalSession]);
 
-  const lockRef = useRef(lock);
+  const lockRef = useRef(clearLocalSession);
   useEffect(() => {
-    lockRef.current = lock;
-  }, [lock]);
+    lockRef.current = clearLocalSession;
+  }, [clearLocalSession]);
 
   useEffect(() => {
     setOnSitePasswordRequired(() => {
-      void lockRef.current();
+      // Public requests made on the login screen cannot revoke an enrollment.
+      void getSessionItem(SITE_ACCESS_TOKEN_KEY).then((token) => {
+        if (token) return lockRef.current();
+      }).catch(() => {});
     });
     setOnSessionExpired((reason?: string) => {
       if (reason === 'SESSION_DISPLACED') {
@@ -194,10 +244,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     });
     setOnTokenRefreshed((newToken, expiresIn) => {
+      const version = sessionVersion.current;
       setLastAuthTime(Date.now());
       void fetchMyProfile()
         .then((res) => {
-          if (res?.success && res.data?.person) {
+          if (version === sessionVersion.current && res?.success && res.data?.person) {
             const mapped = mapToAuthPerson(
               res.data.person,
               userRef.current?.phone ?? null,
@@ -217,11 +268,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const checkAuthStatus = useCallback(async () => {
+    let version = sessionVersion.current;
     try {
+      await migrateLegacyBiometricCredential();
+      const biometricReady = await refreshBiometricState();
+      if (version !== sessionVersion.current) return;
       const token = await storage.getItem(SITE_ACCESS_TOKEN_KEY);
       const refreshToken = await storage.getItem(SITE_REFRESH_TOKEN_KEY);
       const expStr = await storage.getItem(SITE_TOKEN_EXPIRES_AT_KEY);
       const cachedUserStr = await storage.getItem(USER_DATA_KEY);
+      if (version !== sessionVersion.current) return;
 
       if (cachedUserStr) {
         try {
@@ -249,6 +305,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               // فقط إذا كان المستخدم موثقاً بهوية (وجه أو واتساب) نحاول جلب ملفه
               if (cachedUserStr || refreshToken) {
                 const prof = await fetchMyProfile();
+                if (version !== sessionVersion.current) return;
                 if (prof?.success && prof?.data?.person) {
                   const mapped = mapToAuthPerson(
                     prof.data.person,
@@ -260,6 +317,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 } else if (!prof?.success && refreshToken) {
                   try {
                     const refreshed = await refreshAuthToken(refreshToken);
+                    if (version !== sessionVersion.current) return;
                     if (refreshed?.success && refreshed.data?.access_token) {
                       const newAccess = refreshed.data.access_token;
                       const newExp =
@@ -269,6 +327,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                       setSiteAccessToken(newAccess);
 
                       const updatedProf = await fetchMyProfile();
+                      if (version !== sessionVersion.current) return;
                       if (updatedProf?.success && updatedProf?.data?.person) {
                         const mapped = mapToAuthPerson(
                           updatedProf.data.person,
@@ -302,6 +361,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (refreshToken) {
         try {
           const refreshed = await refreshAuthToken(refreshToken);
+          if (version !== sessionVersion.current) return;
           if (refreshed?.success && refreshed.data?.access_token) {
             const newAccess = refreshed.data.access_token;
             const newExp = Date.now() + (refreshed.data.expires_in ?? 30 * 24 * 3600) * 1000;
@@ -312,6 +372,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setLastAuthTime(Date.now());
 
             const prof = await fetchMyProfile();
+            if (version !== sessionVersion.current) return;
             if (prof?.success && prof?.data?.person) {
               const mapped = mapToAuthPerson(
                 prof.data.person,
@@ -324,6 +385,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             return;
           } else if (refreshed && !refreshed.success) {
             await clearLocalSession();
+            return;
           }
         } catch (e) {
           logger.warn('[AuthContext] فشل تجديد الرمز تلقائياً:', e);
@@ -331,11 +393,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       // إذا وصلنا هنا، لا يوجد رمز صالح ولا يمكن التجديد: مسح الجلسة والبيانات بالكامل
+      if (version !== sessionVersion.current) return;
       await clearLocalSession();
+      version = sessionVersion.current;
+      // A saved independent enrollment should be usable immediately on the
+      // login screen, even while the site's public-access check is pending.
+      if (biometricReady) return;
 
       let requiresPassword = true;
       try {
         const status = await getSitePasswordStatus();
+        if (version !== sessionVersion.current) return;
         if (status?.success) {
           requiresPassword = status.requires_password;
           await storage.setItem(
@@ -348,6 +416,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
         }
       } catch (err) {
+        if (version !== sessionVersion.current) return;
         logger.warn(
           '[AuthContext] فشل جلب حالة الحماية من الشبكة، محاولة استخدام الكاش المحلي:',
           err
@@ -363,6 +432,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      if (version !== sessionVersion.current) return;
       if (!requiresPassword) {
         setIsAuthenticated(true);
         setLastAuthTime(Date.now());
@@ -371,10 +441,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setIsAuthenticated(false);
     } catch {
+      if (version !== sessionVersion.current) return;
       setSiteAccessToken(null);
       setIsAuthenticated(false);
     }
-  }, []);
+  }, [clearLocalSession, refreshBiometricState]);
 
   useEffect(() => {
     let cancelled = false;
@@ -388,35 +459,178 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [checkAuthStatus]);
 
+  const enableBiometricLogin = useCallback(async () => {
+    if (biometricBusyRef.current) return;
+    biometricBusyRef.current = true;
+    setBiometricBusy(true);
+    const version = sessionVersion.current;
+    const server = API_BASE_URL;
+    try {
+      const availability = await getBiometricAvailability();
+      if (availability.status !== 'ready') throw new Error(BIOMETRIC_MESSAGES[availability.status]);
+      const profile = await fetchMyProfile();
+      const person = profile?.data?.person;
+      if (!profile?.success || !person || person.id !== userRef.current?.id ||
+          !['face', 'whatsapp'].includes(profile.data?.auth_method ?? '')) {
+        throw new Error('يلزم تسجيل الدخول بالواتساب أو ببصمة الوجه أولاً لتفعيل الدخول السريع.');
+      }
+      if (version !== sessionVersion.current) return;
+      await enrollBiometricLogin(person.id, server);
+      if (version !== sessionVersion.current) {
+        await deleteBiometricCredential();
+        return;
+      }
+      await rememberBiometricSetupChoice(person.id, server).catch(() => {});
+      await refreshBiometricState();
+    } finally {
+      biometricBusyRef.current = false;
+      setBiometricBusy(false);
+    }
+  }, [refreshBiometricState]);
+
+  const disableBiometricLogin = useCallback(async () => {
+    if (biometricBusyRef.current) return;
+    biometricBusyRef.current = true;
+    setBiometricBusy(true);
+    try {
+      await deleteBiometricCredential();
+      setBiometricEnabled(false);
+      setBiometricHasEnrollment(false);
+    } finally {
+      biometricBusyRef.current = false;
+      setBiometricBusy(false);
+    }
+  }, []);
+
   const authenticate = useCallback(async (opts?: AuthenticateOptions) => {
-    if (opts?.accessToken != null) {
-      await storage.setItem(SITE_ACCESS_TOKEN_KEY, opts.accessToken);
-      setSiteAccessToken(opts.accessToken);
-    }
-    if (opts?.refreshToken != null) {
-      await storage.setItem(SITE_REFRESH_TOKEN_KEY, opts.refreshToken);
-    }
+    // Public site access must not immediately dismiss an enrolled account's
+    // login screen after logout. Existing normal sessions still restore above.
+    if (!opts?.accessToken && enrollmentMatches(await getBiometricEnrollment(), await getBiometricAvailability())) return;
+    sessionVersion.current += 1;
+    const version = sessionVersion.current;
+    const server = API_BASE_URL;
+    setSiteAccessToken(null);
+    await clearStoredSession();
+    if (opts?.user?.id) await keepBiometricEnrollmentForAccount(opts.user.id, server);
+    if (version !== sessionVersion.current) return;
     const THIRTY_DAYS_SEC = 30 * 24 * 3600;
     const durationSeconds =
       opts?.expiresInSeconds != null
-        ? Math.max(opts.expiresInSeconds, THIRTY_DAYS_SEC)
+        ? opts.expiresInSeconds
         : THIRTY_DAYS_SEC;
 
-    if (opts?.accessToken != null) {
-      const expiresAt = Date.now() + durationSeconds * 1000;
-      await storage.setItem(SITE_TOKEN_EXPIRES_AT_KEY, expiresAt.toString());
-    }
-
-    if (opts?.user) {
-      const normalizedUser = mapToAuthPerson(opts.user);
-      setUser(normalizedUser);
-      await storage.setItem(USER_DATA_KEY, JSON.stringify(normalizedUser));
-    }
+    const normalizedUser = opts?.user ? mapToAuthPerson(opts.user) : null;
+    await writeSessionItems({
+      ...(opts?.accessToken ? { [SITE_ACCESS_TOKEN_KEY]: opts.accessToken, [SITE_TOKEN_EXPIRES_AT_KEY]: String(Date.now() + durationSeconds * 1000) } : {}),
+      ...(opts?.refreshToken ? { [SITE_REFRESH_TOKEN_KEY]: opts.refreshToken } : {}),
+      ...(normalizedUser ? { [USER_DATA_KEY]: JSON.stringify(normalizedUser) } : {}),
+    });
+    if (version !== sessionVersion.current) return;
+    setSiteAccessToken(opts?.accessToken ?? null);
+    userRef.current = normalizedUser;
+    setUser(normalizedUser);
 
     const now = Date.now();
     setLastAuthTime(now);
     setIsAuthenticated(true);
-  }, []);
+    await refreshBiometricState();
+    if (opts?.user?.id && opts.accessToken && await shouldOfferBiometricSetup(opts.user.id, server).catch(() => false) && version === sessionVersion.current) {
+      const personId = opts.user.id;
+      const availability = await getBiometricAvailability();
+      if (version !== sessionVersion.current) return;
+      const rememberChoice = () => rememberBiometricSetupChoice(personId, server).catch(() => {});
+      const ready = availability.status === 'ready';
+      showAlert({
+        title: 'فعّل الدخول ببصمة الجهاز',
+        message: ready ? 'ادخل إلى حسابك على هذا الهاتف بالوجه أو البصمة، حتى بعد تسجيل الخروج.' : BIOMETRIC_MESSAGES[availability.status],
+        type: 'info',
+        icon: availability.method === 'face' ? 'scan-outline' : 'finger-print-outline',
+        buttons: [
+          {
+            text: ready ? 'تفعيل الدخول بالبصمة' : 'إعدادات الهاتف',
+            icon: ready ? 'shield-checkmark-outline' : 'settings-outline',
+            onPress: async () => {
+              if (version !== sessionVersion.current) return;
+              try {
+                if (ready) await enableBiometricLogin();
+                else {
+                  await openBiometricSettings();
+                  await rememberChoice();
+                }
+              } catch (error) {
+                if (version !== sessionVersion.current) return;
+                showAlert({
+                  title: 'تعذّر إعداد البصمة',
+                  message: error instanceof Error ? error.message : 'حاول مرة أخرى من إعدادات التطبيق.',
+                  type: 'error',
+                });
+              }
+            },
+          },
+          { text: 'لاحقاً', style: 'cancel', onPress: rememberChoice },
+        ],
+      });
+    }
+  }, [enableBiometricLogin, refreshBiometricState, showAlert]);
+
+  const loginWithBiometrics = useCallback(async () => {
+    if (biometricBusyRef.current) return;
+    biometricBusyRef.current = true;
+    setBiometricBusy(true);
+    const version = sessionVersion.current;
+    const server = API_BASE_URL;
+    try {
+      // Only this explicit user action may read the protected credential.
+      const credential = await readBiometricCredential();
+      if (version !== sessionVersion.current) return;
+      if (!credential) {
+        await clearLocalSession(true);
+        throw new Error('تغيّرت إعدادات بصمة الجهاز أو لم تعد بيانات الدخول متاحة. سجّل الدخول مجدداً بالواتساب أو ببصمة الوجه.');
+      }
+      const device = await getDeviceMetadata();
+      if (version !== sessionVersion.current || server !== API_BASE_URL) return;
+      const loggedIn = await api.post('/v1/auth/biometric-login', { biometric_token: credential.biometricToken, ...device }, {
+        skipGlobalErrorHandler: true, skipRetry: true, _isTokenRetry: true,
+      }) as unknown as AuthTokenResponse;
+      if (version !== sessionVersion.current) return;
+      if (!loggedIn?.success || !loggedIn.data?.access_token) {
+        throw new Error('تعذر استعادة الجلسة. حاول مجدداً أو استخدم الواتساب أو بصمة الوجه.');
+      }
+      if (loggedIn.data.person?.id !== credential.enrollment.personId) {
+        await clearLocalSession(true);
+        throw new Error('تعذر التحقق من الحساب. سجّل الدخول مجدداً بالطريقة المعتادة.');
+      }
+      const normalized = mapToAuthPerson(loggedIn.data.person);
+      await writeSessionItems({
+        [SITE_ACCESS_TOKEN_KEY]: loggedIn.data.access_token,
+        ...(loggedIn.data.refresh_token ? { [SITE_REFRESH_TOKEN_KEY]: loggedIn.data.refresh_token } : {}),
+        [SITE_TOKEN_EXPIRES_AT_KEY]: String(Date.now() + (loggedIn.data.expires_in ?? 30 * 24 * 3600) * 1000),
+        [USER_DATA_KEY]: JSON.stringify(normalized),
+      });
+      if (version !== sessionVersion.current) return;
+      setSiteAccessToken(loggedIn.data.access_token);
+      userRef.current = normalized;
+      setUser(normalized);
+      setLastAuthTime(Date.now());
+      setIsAuthenticated(true);
+    } catch (error: any) {
+      if (version !== sessionVersion.current) {
+        if (error instanceof Error) throw error;
+        return;
+      }
+      setSiteAccessToken(null);
+      if ([401, 403].includes(error?.response?.status)) {
+        await clearLocalSession(true);
+        throw new Error('لم يعد تفعيل البصمة صالحاً. سجّل الدخول بالطريقة المعتادة لتفعيله مجدداً.');
+      }
+      throw new Error(error?.response ? 'تعذر الاتصال بالخادم، حاول مجدداً.' :
+        error?.message?.startsWith('تعذر') || error?.message?.startsWith('سجّل') ? error.message :
+        'لم يكتمل التحقق ببصمة الجهاز. يمكنك إعادة المحاولة أو استخدام طرق الدخول الأخرى.');
+    } finally {
+      biometricBusyRef.current = false;
+      setBiometricBusy(false);
+    }
+  }, [clearLocalSession]);
 
   const logout = useCallback(async () => {
     const token = await storage.getItem(SITE_ACCESS_TOKEN_KEY);
@@ -431,9 +645,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [clearLocalSession]);
 
   const refreshIdentityProfile = useCallback(async (): Promise<boolean> => {
+    const version = sessionVersion.current;
     try {
       const res = await fetchMyProfile();
-      if (!res.success || !res.data?.person) {
+      if (version !== sessionVersion.current || !res.success || !res.data?.person) {
         return false;
       }
       const nextUser = mapToAuthPerson(
@@ -461,6 +676,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         logout,
         user,
         refreshIdentityProfile,
+        biometricAvailable,
+        biometricEnabled,
+        biometricBusy,
+        biometricLabel,
+        biometricStatus,
+        biometricHasEnrollment,
+        biometricMessage,
+        enableBiometricLogin,
+        disableBiometricLogin,
+        loginWithBiometrics,
       }}
     >
       {children}

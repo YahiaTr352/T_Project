@@ -113,7 +113,13 @@ module.exports = {
         "expo-secure-store",
         {
           configureAndroidBackup: true,
-          faceIDPermission: "Allow $(PRODUCT_NAME) to access your Face ID biometric data."
+          faceIDPermission: "يستخدم التطبيق Face ID لتسجيل الدخول الآمن إلى حسابك على هذا الجهاز."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          faceIDPermission: "يستخدم التطبيق Face ID لتسجيل الدخول الآمن إلى حسابك على هذا الجهاز."
         }
       ],
       [

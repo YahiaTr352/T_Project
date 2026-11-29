@@ -193,13 +193,13 @@ export function AlertModal({
       // ردود فعل لمسية لطيفة عند الظهور
       try {
         if (resolvedType === 'success') {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         } else if (resolvedType === 'error') {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
         } else if (resolvedType === 'warning') {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
         } else {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         }
       } catch {
         // تجاهل أي بيئة لا تدعم الـ haptics
@@ -249,7 +249,7 @@ export function AlertModal({
 
   const handleButtonPress = async (btn?: AlertButton) => {
     try {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     } catch {}
 
     onClose();

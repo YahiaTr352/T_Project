@@ -3,8 +3,7 @@ import axios, {
   type AxiosInstance,
   type InternalAxiosRequestConfig,
 } from 'axios';
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { getSessionItem, clearStoredSession, getSessionRevision, writeSessionItems } from '@/lib/auth/sessionStorage';
 import { logger } from '@/lib/utils/logger';
 
 declare module 'axios' {
@@ -32,6 +31,7 @@ export const API_BASE_URL = (
 export const WEB_BASE_URL = API_BASE_URL.replace(/\/api\/?$/, '');
 
 let siteAccessToken: string | null = null;
+let sessionEpoch = 0;
 let onSitePasswordRequired: (() => void) | null = null;
 let onTokenRefreshed: ((newToken: string, expiresIn?: number) => void) | null = null;
 let onSessionExpired: ((reason?: string) => void) | null = null;
@@ -39,44 +39,18 @@ let onSessionExpired: ((reason?: string) => void) | null = null;
 // Helpers للتخزين الآمن
 async function getStoredItem(key: string): Promise<string | null> {
   try {
-    if (Platform.OS === 'web') {
-      return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
-    }
-    return await SecureStore.getItemAsync(key);
+    return await getSessionItem(key);
   } catch {
     return null;
   }
 }
 
-async function setStoredItem(key: string, value: string): Promise<void> {
-  try {
-    if (Platform.OS === 'web') {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
-    } else {
-      await SecureStore.setItemAsync(key, value);
-    }
-  } catch {}
-}
-
-async function removeStoredItem(key: string): Promise<void> {
-  try {
-    if (Platform.OS === 'web') {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
-    } else {
-      await SecureStore.deleteItemAsync(key);
-    }
-  } catch {}
-}
-
 export function setSiteAccessToken(token: string | null) {
+  if (token === null) sessionEpoch += 1;
   siteAccessToken = token;
   if (__DEV__) {
     if (token) {
-      logger.debug(
-        '[SiteAccessToken] للتجربة في Postman — انسخ الرؤوس:\n' +
-          `Authorization: Bearer ${token}\n` +
-          `X-Site-Access-Token: ${token}`
-      );
+      logger.debug('[SiteAccessToken] تم تحديث رمز الجلسة');
     } else {
       logger.debug('[SiteAccessToken] تم مسح الرمز من الذاكرة');
     }
@@ -147,14 +121,12 @@ const api: AxiosInstance = axios.create({
 });
 
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
-  if (!siteAccessToken) {
-    siteAccessToken = await getStoredItem('site_access_token');
-  }
+  const token = await getSiteAccessToken();
 
-  if (siteAccessToken) {
+  if (token) {
     // Laravel SiteMobileAccessToken::extractFromRequest — Bearer أو X-Site-Access-Token
-    config.headers.Authorization = `Bearer ${siteAccessToken}`;
-    config.headers['X-Site-Access-Token'] = siteAccessToken;
+    config.headers.Authorization = `Bearer ${token}`;
+    config.headers['X-Site-Access-Token'] = token;
   }
 
   logger.debug(`[API →] ${config.method?.toUpperCase()} ${config.url}`);
@@ -189,10 +161,12 @@ async function executeTokenRefresh(): Promise<string | null> {
     return refreshPromise;
   }
 
+  const epoch = sessionEpoch;
+  const storageRevision = getSessionRevision();
   refreshPromise = (async () => {
     try {
       const refreshToken = await getStoredItem('site_refresh_token');
-      if (!refreshToken) {
+      if (!refreshToken || epoch !== sessionEpoch) {
         return null;
       }
 
@@ -209,18 +183,19 @@ async function executeTokenRefresh(): Promise<string | null> {
         }
       );
 
+      if (epoch !== sessionEpoch) return null;
       if (res.data?.success && res.data?.data?.access_token) {
         const newToken: string = res.data.data.access_token;
         const expiresInSeconds: number = res.data.data.expires_in ?? 30 * 24 * 3600;
         const newExpiresAt = Date.now() + expiresInSeconds * 1000;
 
+        const saved = await writeSessionItems({
+          site_access_token: newToken,
+          site_token_expires_at: newExpiresAt.toString(),
+          ...(res.data.data.refresh_token ? { site_refresh_token: res.data.data.refresh_token } : {}),
+        }, storageRevision);
+        if (!saved || epoch !== sessionEpoch) return null;
         setSiteAccessToken(newToken);
-        await setStoredItem('site_access_token', newToken);
-        await setStoredItem('site_token_expires_at', newExpiresAt.toString());
-
-        if (res.data.data.refresh_token) {
-          await setStoredItem('site_refresh_token', res.data.data.refresh_token);
-        }
 
         logger.debug('[API ✅] تم تجديد الجلسة بنجاح واستئناف الطلبات!');
         onTokenRefreshed?.(newToken, expiresInSeconds);
@@ -228,17 +203,15 @@ async function executeTokenRefresh(): Promise<string | null> {
       }
       return null;
     } catch (err: any) {
+      if (epoch !== sessionEpoch) return null;
       logger.warn(
         '[API ⚠️] خطأ أثناء محاولة تجديد الجلسة من السيرفر:',
         err?.response?.data?.message || err?.message
       );
       // نحذف الجلسة فقط إذا أكد السيرفر رفض الرمز (401 أو 403 صريح)، وليس عند انقطاع الشبكة أو التايم آوت
       if (err?.response?.status === 401 || err?.response?.status === 403) {
-        await removeStoredItem('site_access_token');
-        await removeStoredItem('site_refresh_token');
-        await removeStoredItem('site_token_expires_at');
-        await removeStoredItem('authenticated_user_data');
         setSiteAccessToken(null);
+        await clearStoredSession();
 
         // تمييز سبب انتهاء الجلسة: طرد بسبب تسجيل دخول من جهاز آخر أم انتهاء عادي
         const errCode = err?.response?.data?.code as string | undefined;
@@ -295,6 +268,7 @@ api.interceptors.response.use(
       const isAuthPath =
         url.includes('/v1/auth/refresh') ||
         url.includes('/v1/auth/face-verify') ||
+        url.includes('/v1/auth/biometric-') ||
         url.includes('/v1/auth/whatsapp') ||
         url.includes('/site-password/verify');
 
@@ -388,7 +362,10 @@ export { api };
 
 export async function getSiteAccessToken(): Promise<string | null> {
   if (siteAccessToken) return siteAccessToken;
-  siteAccessToken = await getStoredItem('site_access_token');
+  const epoch = sessionEpoch;
+  const token = await getStoredItem('site_access_token');
+  if (epoch !== sessionEpoch) return null;
+  siteAccessToken = token;
   return siteAccessToken;
 }
 

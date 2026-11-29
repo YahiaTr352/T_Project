@@ -72,6 +72,10 @@ Route::prefix('v1/auth')->name('api.v1.auth.')->group(function () {
     Route::post('refresh', [AuthApiController::class, 'refreshToken'])
         ->middleware('throttle:30,1')
         ->name('refresh');
+    Route::post('biometric-enrollment', [\App\Http\Controllers\Api\V1\BiometricAuthController::class, 'enroll'])
+        ->middleware(array_merge(['throttle:10,1'], $sessionStack))->name('biometric-enrollment');
+    Route::post('biometric-login', [\App\Http\Controllers\Api\V1\BiometricAuthController::class, 'login'])
+        ->middleware('throttle:10,1')->name('biometric-login');
     Route::get('me', [AuthApiController::class, 'me'])->name('me');
 });
 

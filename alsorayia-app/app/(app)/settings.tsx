@@ -1,4 +1,5 @@
 import { AnimatedBubbles } from '@/components/animated-bubbles';
+import { openBiometricSettings } from '@/lib/auth/deviceBiometrics';
 import HeaderBar from '@/components/headerBar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -42,9 +43,10 @@ interface SettingsRowProps {
   toggleValue?: boolean;
   onToggle?: (val: boolean) => void;
   last?: boolean;
+  disabled?: boolean;
 }
 
-function SettingsRow({ icon, title, subtitle, value, type, onPress, toggleValue, onToggle, last }: SettingsRowProps) {
+function SettingsRow({ icon, title, subtitle, value, type, onPress, toggleValue, onToggle, last, disabled }: SettingsRowProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
 
@@ -66,6 +68,8 @@ function SettingsRow({ icon, title, subtitle, value, type, onPress, toggleValue,
       <View style={styles.actionContainer}>
         {type === 'toggle' ? (
           <Switch
+            disabled={disabled}
+            accessibilityLabel={title}
             value={toggleValue}
             onValueChange={onToggle}
             trackColor={{ false: '#CBD5E1', true: colors.primary }}
@@ -88,7 +92,11 @@ export default function SettingsScreen() {
   const router = useRouter();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-  const { hasIdentity, lock } = useAuth();
+  const {
+    hasIdentity, lock, biometricAvailable, biometricEnabled, biometricBusy, biometricLabel,
+    enableBiometricLogin, disableBiometricLogin,
+    biometricStatus, biometricHasEnrollment, biometricMessage,
+  } = useAuth();
 
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
@@ -104,6 +112,15 @@ export default function SettingsScreen() {
     setNotificationsEnabled(val);
     await SecureStore.setItemAsync('notifications_enabled', val ? 'true' : 'false');
     CustomAlert.alert('الإشعارات', val ? 'تم تفعيل إشعارات التطبيق بنجاح.' : 'تم إيقاف إشعارات التطبيق.');
+  };
+
+  const handleToggleBiometrics = async (enabled: boolean) => {
+    try {
+      if (enabled) await enableBiometricLogin();
+      else await disableBiometricLogin();
+    } catch (error: any) {
+      CustomAlert.alert('الدخول ببصمة الجهاز', error?.message ?? 'تعذر تغيير الإعداد. حاول مجدداً.');
+    }
   };
 
   return (
@@ -166,7 +183,7 @@ export default function SettingsScreen() {
               icon="person.crop.circle.fill"
               title="حسابي"
               subtitle={hasIdentity ? 'تعديل بياناتك الشخصية وتواصل العائلة' : 'يتطلب توثيق الهوية بالوجه أو واتساب'}
-              last
+              last={Platform.OS === 'web'}
               onPress={() => {
                 if (hasIdentity) {
                   router.push('/(app)/my-profile');
@@ -182,6 +199,29 @@ export default function SettingsScreen() {
                 }
               }}
             />
+            {Platform.OS !== 'web' && (
+              <SettingsRow
+                icon="face.smiling"
+                title={biometricLabel}
+                subtitle={hasIdentity
+                  ? biometricMessage
+                  : 'سجّل الدخول بالواتساب أو ببصمة الوجه أولاً لتفعيل الميزة'}
+                type="toggle"
+                toggleValue={biometricHasEnrollment || biometricEnabled}
+                disabled={biometricBusy || (!biometricHasEnrollment && (!hasIdentity || !biometricAvailable))}
+                onToggle={(enabled) => { void handleToggleBiometrics(enabled); }}
+                last={!['setup', 'weak', 'unavailable'].includes(biometricStatus)}
+              />
+            )}
+            {Platform.OS !== 'web' && ['setup', 'weak', 'unavailable'].includes(biometricStatus) && (
+              <SettingsRow
+                icon="gearshape.fill"
+                title="إعدادات بصمة الهاتف"
+                subtitle={biometricMessage}
+                onPress={() => { void openBiometricSettings().catch(() => CustomAlert.alert('إعدادات الهاتف', 'افتح إعدادات الهاتف ثم الأمان لإعداد الوجه أو البصمة.')); }}
+                last
+              />
+            )}
           </View>
         </View>
 
