@@ -12,6 +12,11 @@
     const applied = byId('preparedArtworkPreview');
     const artworkSource = byId('creativeArtworkSource');
     const inputs = new Map();
+    const draftLayer = byId('preparedArtworkDraft');
+    const draftViews = new Map();
+    let draftStyles = {};
+    let appliedStyles = JSON.parse(applied.dataset.textStyles || '{}') || {};
+    let cleanSource;
     let fields = [];
     let card;
     let timer;
@@ -29,13 +34,127 @@
     function syncSelection() {
         const selected = selectedCard();
         open.hidden = !selected;
-        if (applied.dataset.templateId !== selection.value) delete applied.dataset.previewImage;
+        if (applied.dataset.templateId !== selection.value || artworkSource.value !== (selected?.dataset.artworkRevision ?? '')) {
+            delete applied.dataset.previewImage;
+            appliedStyles = {};
+        }
         artworkSource.value = selected?.dataset.artworkRevision ?? '';
         if (appliedSvg && appliedSvg.id !== selection.value) {
             URL.revokeObjectURL(appliedSvg.url);
             appliedSvg = undefined;
         }
         if (dialog.open && card !== selected) dialog.close();
+    }
+
+    function appendStyles(data, styles) {
+        for (const [key, style] of Object.entries(styles)) {
+            for (const [property, value] of Object.entries(style)) {
+                data.set('creative_text_styles[' + key + '][' + property + ']', value);
+            }
+        }
+    }
+
+    function position(element, field) {
+        Object.assign(element.style, {
+            position: 'absolute', left: field.x + '%', top: field.y + '%',
+            width: field.width + '%', height: field.height + '%',
+        });
+    }
+
+    function clearDraft() {
+        draftLayer.replaceChildren();
+        draftViews.clear();
+    }
+
+    function drawDraft(values) {
+        if (!cleanSource?.complete || !cleanSource.naturalWidth || !original.clientWidth) return false;
+        const width = original.clientWidth;
+        const height = original.clientHeight;
+        for (const [field, value] of values) {
+            const style = draftStyles[field.key];
+            const fontSize = style?.fontSize ?? field.fontSize;
+            let view = draftViews.get(field.key);
+            if ((!style && value === field.default_text) || ![field.x, field.y, field.width, field.height, fontSize].every(Number.isFinite)) {
+                view?.region.remove();
+                draftViews.delete(field.key);
+                continue;
+            }
+            if (!view) {
+                const region = document.createElement('div');
+                position(region, field);
+                Object.assign(region.style, {
+                    overflow: 'hidden', display: 'grid', alignContent: 'center', pointerEvents: 'none',
+                });
+                const background = document.createElement('img');
+                background.src = cleanSource.src;
+                const text = document.createElement('div');
+                text.dir = 'rtl';
+                Object.assign(text.style, {
+                    position: 'relative', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+                    fontFamily: field.fontFamily === 'amiri' ? '"Invitation Amiri", serif' : '"Invitation Tajawal", sans-serif',
+                    fontWeight: field.bold ? '700' : '400', lineHeight: '1.2', textAlign: field.alignment ?? 'center',
+                });
+                region.append(background, text);
+                draftLayer.append(region);
+                view = { region, background, text };
+                draftViews.set(field.key, view);
+            }
+            const { background, text } = view;
+            Object.assign(background.style, {
+                position: 'absolute', width: width + 'px', height: height + 'px',
+                maxWidth: 'none', left: -field.x * width / 100 + 'px', top: -field.y * height / 100 + 'px',
+            });
+            if (text.textContent !== value) text.textContent = value;
+            text.style.fontSize = Math.min(width, height) * fontSize / 100 + 'px';
+            text.style.color = style?.color ?? field.color ?? '#ffffff';
+        }
+        return true;
+    }
+
+    function formatting(field, container) {
+        if (!Number.isFinite(field.fontSize) || !original.naturalWidth) return;
+        const shortSide = Math.min(original.naturalWidth, original.naturalHeight);
+        const initial = Math.max(1, Math.round((draftStyles[field.key]?.fontSize ?? field.fontSize) * shortSide / 100));
+        const defaultSize = Math.max(1, Math.round(field.fontSize * shortSide / 100));
+        const updateStyle = (property, value) => {
+            const style = { ...draftStyles[field.key] };
+            if (value === undefined) delete style[property];
+            else style[property] = value;
+            if (Object.keys(style).length) draftStyles[field.key] = style;
+            else delete draftStyles[field.key];
+            schedulePreview();
+        };
+        const size = document.createElement('input');
+        const slider = document.createElement('input');
+        const color = document.createElement('input');
+        const sizeLabel = document.createElement('label');
+        const colorLabel = document.createElement('label');
+        sizeLabel.textContent = 'حجم الخط بالبكسل ';
+        colorLabel.textContent = 'لون الخط ';
+        for (const [input, type] of [[size, 'number'], [slider, 'range']]) {
+            Object.assign(input, { type, min: 1, max: shortSide, step: type === 'range' ? 'any' : 1, value: initial });
+            input.addEventListener('input', () => {
+                const pixels = input.valueAsNumber;
+                if (!(pixels >= 1 && pixels <= shortSide)) return;
+                size.value = String(Math.round(pixels));
+                if (input === size) slider.value = size.value;
+                updateStyle('fontSize', pixels === defaultSize ? undefined : pixels / shortSide * 100);
+            });
+        }
+        size.inputMode = 'numeric';
+        size.addEventListener('change', () => { if (!size.checkValidity() || !size.value) size.value = String(Math.round(slider.valueAsNumber)); });
+        slider.addEventListener('change', () => {
+            const pixels = Math.round(slider.valueAsNumber);
+            slider.value = size.value = String(pixels);
+            updateStyle('fontSize', pixels === defaultSize ? undefined : pixels / shortSide * 100);
+        });
+        slider.setAttribute('aria-label', 'تغيير حجم الخط');
+        color.type = 'color';
+        color.value = draftStyles[field.key]?.color ?? field.color ?? '#ffffff';
+        color.addEventListener('input', () => updateStyle('color', color.value === field.color ? undefined : color.value));
+        sizeLabel.append(size);
+        colorLabel.append(color);
+        container.replaceChildren(sizeLabel, slider, colorLabel);
     }
 
     function cancelPreview() {
@@ -67,6 +186,7 @@
         data.set('creative_id', card.dataset.id);
         data.set('creative_edit_source', card.dataset.artworkRevision);
         for (const [field, value] of values) data.set('template_vars[' + field.key + ']', value);
+        appendStyles(data, draftStyles);
         const response = await fetch(dialog.dataset.previewUrl, {
             method: 'POST', headers: { Accept: 'application/json' }, body: data, signal: request.signal,
         });
@@ -79,8 +199,9 @@
         cancelPreview();
         const current = revision;
         const values = fields.map((field) => [field, inputs.get(field.key).value.trim()]);
-        const dirty = values.some(([field, value]) => value !== field.default_text);
-        live.hidden = true;
+        const dirty = values.some(([field, value]) => value !== field.default_text || draftStyles[field.key]);
+        if (!dirty) clearDraft();
+        if (!dirty || drawDraft(values)) live.hidden = true;
         retry.hidden = true;
         apply.disabled = dirty;
         status.textContent = dirty ? 'جارٍ تجهيز المعاينة…' : '';
@@ -93,10 +214,21 @@
                     if (result.png) URL.revokeObjectURL(result.url);
                     return;
                 }
+                const decoded = new Image();
+                decoded.src = result.url;
+                try {
+                    await decoded.decode();
+                } catch (error) {
+                    if (result.png) URL.revokeObjectURL(result.url);
+                    throw error;
+                }
+                if (current !== revision) {
+                    if (result.png) URL.revokeObjectURL(result.url);
+                    return;
+                }
                 frame = result;
                 live.src = frame.url;
-                await live.decode();
-                if (current !== revision) return;
+                clearDraft();
                 live.hidden = false;
                 apply.disabled = false;
                 status.textContent = '';
@@ -105,13 +237,23 @@
                 status.textContent = error.message || 'تعذّر تحديث المعاينة.';
                 retry.hidden = false;
             }
-        }, 450);
+        }, 300);
     }
 
     open.addEventListener('click', () => {
         card = selectedCard();
         if (!card) return;
+        draftStyles = Object.fromEntries(Object.entries(appliedStyles).map(([key, style]) => [key, { ...style }]));
+        cleanSource = undefined;
+        live.hidden = true;
+        clearDraft();
         original.src = card.dataset.url;
+        if (card.dataset.editableImage) {
+            const image = new Image();
+            cleanSource = image;
+            image.onload = () => { if (dialog.open && cleanSource === image && !frame) schedulePreview(); };
+            image.src = card.dataset.editableImage;
+        }
         fields = JSON.parse(card.dataset.editableFields);
         inputs.clear();
         const targets = byId('preparedArtworkTargets');
@@ -127,7 +269,17 @@
             input.maxLength = 255;
             input.value = byId('inv-var-' + field.key)?.value ?? field.default_text;
             input.addEventListener('input', schedulePreview);
-            fieldList.append(input);
+            const controls = document.createElement('div');
+            controls.className = 'flex gap-3 flex-wrap items-center';
+            const panel = document.createElement('div');
+            panel.className = 'grid gap-2';
+            panel.append(input, controls);
+            fieldList.append(panel);
+            if (!card.dataset.svgSource && Number.isFinite(field.fontSize)) {
+                const showFormatting = () => formatting(field, controls);
+                if (original.complete && original.naturalWidth) showFormatting();
+                else original.addEventListener('load', () => { if (controls.isConnected) showFormatting(); }, { once: true });
+            }
             inputs.set(field.key, input);
 
             if (![field.x, field.y, field.width, field.height].every(Number.isFinite)) continue;
@@ -135,9 +287,9 @@
             target.type = 'button';
             target.setAttribute('aria-label', 'تعديل ' + field.label);
             Object.assign(target.style, {
-                position: 'absolute', padding: '0', border: '2px solid #10b981',
-                left: field.x + '%', top: field.y + '%', width: field.width + '%', height: field.height + '%',
+                padding: '0', border: '2px solid #10b981',
             });
+            position(target, field);
             target.addEventListener('click', () => input.focus());
             targets.append(target);
         }
@@ -153,6 +305,7 @@
         }
         if (appliedSvg) URL.revokeObjectURL(appliedSvg.url);
         appliedSvg = frame?.png ? { ...frame, id: card.dataset.id } : undefined;
+        appliedStyles = draftStyles;
         applied.dataset.templateId = selection.value;
         if (frame) applied.dataset.previewImage = frame.url;
         else delete applied.dataset.previewImage;
@@ -168,6 +321,7 @@
     });
     form.addEventListener('formdata', (event) => {
         if (appliedSvg?.id === selection.value) event.formData.set('svg_card', appliedSvg.png, 'invitation.png');
+        if (applied.dataset.templateId === selection.value) appendStyles(event.formData, appliedStyles);
     });
     selection.addEventListener('change', syncSelection);
     syncSelection();

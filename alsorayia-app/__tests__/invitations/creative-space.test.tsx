@@ -1,12 +1,16 @@
 import { CreativeSpace } from '@/components/invitations/CreativeSpace';
+import { getInvitationPalette } from '@/components/invitations/invitationTheme';
+import { ArtworkFontSizeControl } from '@/components/invitations/composer/ArtworkFontSizeControl';
+import { growArtworkField } from '@/components/invitations/composer/artworkFieldSize';
 import { CreativePickerModal } from '@/components/invitations/composer/CreativePickerModal';
+import { CreativeUploadEditor } from '@/components/invitations/composer/CreativeUploadEditor';
 import { PreparedArtworkEditor } from '@/components/invitations/composer/PreparedArtworkEditor';
 import { InvitationTabBar } from '@/components/invitations/InvitationTabBar';
 import { Colors } from '@/constants/theme';
 import { fetchMyCreatives, previewCreativeUpload, uploadCreative } from '@/lib/api/invitations';
 import { ImageViewerModal } from '@/components/ui/zoomable-image';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActivityIndicator, FlatList, I18nManager, Modal, StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { ActivityIndicator, DeviceEventEmitter, FlatList, I18nManager, Modal, StyleSheet } from 'react-native';
 
 jest.mock('axios', () => ({ isAxiosError: jest.fn() }));
 jest.mock('expo-router', () => ({
@@ -76,7 +80,7 @@ test('requires explicit consent before submitting the selected artwork and invit
   expect(await screen.findByText('تم إرسال التصميم إلى الإدارة للمراجعة.')).toBeOnTheScreen();
 });
 
-test('opens the variable editor on request and submits the reviewed text and position', async () => {
+test('previews variable edits immediately and prepares the final design when saving', async () => {
   const proof = 'a'.repeat(64);
   const design = 'data:image/png;base64,design';
   jest.mocked(previewCreativeUpload).mockResolvedValueOnce({ success: true, data: { design, proof } });
@@ -89,33 +93,72 @@ test('opens the variable editor on request and submits the reviewed text and pos
   expect(screen.getByTestId('creative-test-image')).toHaveProp('source', { uri: 'file:///design.png' });
   expect(screen.queryByRole('header', { name: 'محرّر المتغيّرات' })).toBeNull();
   fireEvent.press(button());
+  expect(screen.queryByRole('header', { name: 'محرّر المتغيّرات' })).toBeNull();
+  expect(screen.getByTestId('artwork-editor-dock')).toBeOnTheScreen();
+  expect(screen.getByRole('tab', { name: 'حجم الخط' })).toBeDisabled();
   fireEvent(screen.getByLabelText('صورة التصميم الأصلية'), 'load', { source: { width: 800, height: 600 } });
   const stage = screen.getByTestId('creative-upload-stage');
   const { width, height } = StyleSheet.flatten(stage.props.style);
   fireEvent.press(screen.getByRole('button', { name: 'إضافة حقل' }));
-  fireEvent(stage, 'responderGrant', { nativeEvent: { locationX: .26 * width, locationY: .36 * height } });
-  fireEvent(stage, 'responderRelease', { nativeEvent: { locationX: .69 * width, locationY: .5 * height } });
+  const selectedField = () => screen.getByTestId('creative-upload-field-1');
+  expect(selectedField()).toHaveStyle({ left: '32%', top: '44%', width: '36%', height: '12%' });
+  expect(selectedField()).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
+  expect(screen.getByTestId('creative-upload-resize-1')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('النص')).toBeNull();
+  fireEvent(selectedField(), 'responderGrant', { nativeEvent: { pageX: 100, pageY: 160 } });
+  fireEvent(selectedField(), 'responderRelease');
+  const fieldText = () => within(selectedField()).getByLabelText('النص');
   expect(screen.getAllByLabelText('النص')).toHaveLength(1);
-  expect(screen.getByPlaceholderText('اكتب اسم الحقل')).toBeOnTheScreen();
-  expect(screen.getByPlaceholderText('اكتب النص هنا')).toBeOnTheScreen();
-  const size = () => screen.getByText(/بكسل/);
-  const originalSize = Number.parseInt(String(size().props.children[0]), 10);
+  expect(screen.queryByTestId('artwork-editor-dock')).toBeNull();
+  expect(screen.queryByLabelText('اسم الحقل')).toBeNull();
+  expect(fieldText()).toHaveProp('autoFocus', true);
+  expect(screen.queryByLabelText('حجم الخط بالبكسل')).toBeNull();
+  const tool = (name: string) => screen.getByRole('tab', { name });
+  const save = () => screen.getByRole('button', { name: 'حفظ المتغيّرات' });
+  expect(save()).toBeDisabled();
+  expect(fieldText()).toHaveStyle({ writingDirection: 'rtl' });
+  fireEvent.changeText(fieldText(), 'أحمد');
+  expect(fieldText()).toHaveDisplayValue('أحمد');
+  fireEvent.press(screen.getByTestId('creative-upload-background'));
+  expect(screen.getByText('أحمد')).toBeOnTheScreen();
+  fireEvent.press(tool('حجم الخط'));
+  expect(tool('حجم الخط')).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
+  expect(screen.queryByLabelText('النص')).toBeNull();
+  const size = () => screen.getByLabelText('حجم الخط بالبكسل');
+  expect(screen.queryByText('حجم الخط بالبكسل')).toBeNull();
+  const originalSize = Number(size().props.value);
   fireEvent.press(screen.getByRole('button', { name: 'تكبير حجم الخط' }));
-  expect(screen.getByText(`${originalSize + 1} بكسل`)).toBeOnTheScreen();
+  expect(size()).toHaveDisplayValue(String(originalSize + 1));
   expect(screen.getByText('+')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'تصغير حجم الخط' }));
-  expect(screen.getByText(`${originalSize} بكسل`)).toBeOnTheScreen();
+  expect(size()).toHaveDisplayValue(String(originalSize));
   expect(screen.getByText('−')).toBeOnTheScreen();
+  const widthBeforeEnlarging = parseFloat(StyleSheet.flatten(screen.getByTestId('creative-upload-field-1').props.style).width);
+  fireEvent.changeText(size(), String(originalSize * 2));
+  const enlargedWidth = parseFloat(StyleSheet.flatten(screen.getByTestId('creative-upload-field-1').props.style).width);
+  expect(enlargedWidth).toBeGreaterThan(widthBeforeEnlarging);
   expect(screen.queryByLabelText('نص بديل للمعاينة')).toBeNull();
   expect(screen.queryByLabelText('استبدال الكتابة المطبوعة داخل هذا الحقل')).toBeNull();
   expect(screen.queryByText('اسم الحقل')).toBeNull();
-  expect(screen.getByLabelText('اسم الحقل')).toHaveStyle({ writingDirection: 'rtl' });
-  const save = () => screen.getByRole('button', { name: 'حفظ المتغيّرات' });
-  expect(save()).toBeDisabled();
-  fireEvent.changeText(screen.getByLabelText('اسم الحقل'), 'اسم المدعو');
-  fireEvent.changeText(screen.getByLabelText('النص'), 'أحمد');
+  fireEvent.changeText(size(), '٣');
+  expect(size()).toHaveDisplayValue('3');
+  fireEvent.press(screen.getByRole('button', { name: 'إغلاق لوحة الأداة' }));
+  expect(screen.queryByLabelText('حجم الخط بالبكسل')).toBeNull();
+  expect(screen.getByRole('button', { name: 'تغيير الموضع' })).toBeOnTheScreen();
+  const field = screen.getByTestId('creative-upload-field-1');
+  fireEvent(field, 'responderGrant', { nativeEvent: { pageX: 30, pageY: 30 } });
+  fireEvent(field, 'responderMove', { nativeEvent: { pageX: 30 + width * .1, pageY: 30 + height * .05 } });
+  fireEvent(field, 'responderRelease');
+  const handle = screen.getByTestId('creative-upload-resize-1');
+  fireEvent(handle, 'responderGrant', { nativeEvent: { pageX: 90, pageY: 90 } });
+  fireEvent(handle, 'responderMove', { nativeEvent: { pageX: 90 + width * .07, pageY: 90 + height * .04 } });
+  fireEvent(handle, 'responderRelease');
+  expect(selectedField()).toHaveStyle({ left: '42%', top: '49%', width: '43%', height: '16%' });
+  fireEvent.press(tool('نوع الخط'));
   fireEvent.press(screen.getByRole('button', { name: 'أميري' }));
-  const colorButton = screen.getByRole('button', { name: 'اختيار لون الخط' });
+  fireEvent.press(tool('لون الخط'));
+  expect(screen.getByRole('button', { name: 'فيروزي' })).toBeOnTheScreen();
+  const colorButton = screen.getByRole('button', { name: 'لون مخصّص' });
   expect(colorButton).toHaveAccessibilityValue({ text: '#ffffff' });
   expect(screen.queryByLabelText('رمز لون الخط')).toBeNull();
   fireEvent.press(colorButton);
@@ -127,21 +170,24 @@ test('opens the variable editor on request and submits the reviewed text and pos
   fireEvent(hue, 'responderRelease');
   fireEvent(plane, 'responderGrant', { nativeEvent: { locationX: 220, locationY: 74 } });
   fireEvent(plane, 'responderRelease');
-  expect(screen.getByRole('button', { name: 'اختيار لون الخط' })).toHaveAccessibilityValue({ text: '#008000' });
-  fireEvent.press(screen.getByRole('button', { name: 'معاينة التصميم' }));
-  const preview = await screen.findByLabelText('معاينة التصميم مع النصوص');
+  expect(screen.getByRole('button', { name: 'لون مخصّص' })).toHaveAccessibilityValue({ text: '#008000' });
+  expect(screen.getByText('أحمد')).toHaveStyle({ color: '#008000' });
+  fireEvent.press(tool('حجم الخط'));
+  fireEvent.changeText(size(), '4');
+  expect(previewCreativeUpload).not.toHaveBeenCalled();
+  fireEvent.press(save());
+  await screen.findByText('الحقول المحفوظة (1)');
   const fields = jest.mocked(previewCreativeUpload).mock.lastCall![1];
   expect(fields).toEqual([{
-    id: 1, label: 'اسم المدعو', text: 'أحمد', x: expect.closeTo(26), y: expect.closeTo(36),
-    width: expect.closeTo(43), height: expect.closeTo(14), fontFamily: 'amiri', fontSize: expect.any(Number),
+    id: 1, label: 'حقل 1', text: 'أحمد', x: expect.closeTo(34.8333), y: expect.closeTo(46.3333),
+    width: expect.closeTo(57.3333), height: expect.closeTo(21.3333), fontFamily: 'amiri', fontSize: expect.closeTo(4 / 6),
     color: '#008000', bold: false, alignment: 'center',
   }]);
-  expect(save()).toBeDisabled();
-  fireEvent(preview, 'load');
-  fireEvent.press(save());
   expect(screen.getByText('الحقول المحفوظة (1)')).toBeOnTheScreen();
   fireEvent.press(button());
-  expect(screen.getByLabelText('النص')).toHaveDisplayValue('أحمد');
+  fireEvent(screen.getByLabelText('صورة التصميم الأصلية'), 'load', { source: { width: 800, height: 600 } });
+  fireEvent.press(tool('تحرير النص'));
+  expect(fieldText()).toHaveDisplayValue('أحمد');
   fireEvent.press(screen.getByRole('button', { name: 'إلغاء' }));
   fireEvent.press(screen.getByRole('checkbox'));
   fireEvent.press(screen.getByRole('button', { name: 'إرسال للمراجعة' }));
@@ -150,6 +196,44 @@ test('opens the variable editor on request and submits the reviewed text and pos
     { name: '', invitationType: 'wedding', publicationConsent: true, prepared: { fields, proof } },
   ));
   expect(await screen.findByText('تم إرسال التصميم إلى الإدارة للمراجعة.')).toBeOnTheScreen();
+});
+
+test('keeps the artwork at the same scale when the keyboard takes space from the inline editor', () => {
+  render(<CreativeUploadEditor imageUri="file:///design.png" colors={Colors.light} onClose={jest.fn()}
+    onApply={jest.fn()} renderPreview={jest.fn()}
+    initial={{ design: '', proof: 'proof', fields: [{
+      id: 1, label: 'اسم المدعو', text: 'أحمد', x: 25, y: 76, width: 40, height: 10,
+      fontSize: 5, fontFamily: 'tajawal', color: '#ffffff', bold: false, alignment: 'center',
+    }, {
+      id: 2, label: 'المكان', text: 'القاعة', x: 30, y: 20, width: 40, height: 10,
+      fontSize: 5, fontFamily: 'tajawal', color: '#ffffff', bold: false, alignment: 'center',
+    }] }} />);
+  const viewport = screen.getByTestId('creative-upload-viewport');
+  const image = () => screen.getByLabelText('صورة التصميم الأصلية');
+  const stage = () => screen.getByTestId('creative-upload-stage');
+  const layout = (height: number) => fireEvent(viewport, 'layout', { nativeEvent: { layout: { width: 360, height } } });
+  fireEvent(image(), 'load', { source: { width: 400, height: 800 } });
+  layout(420);
+  const originalSource = image().props.source;
+  const field = screen.getByTestId('creative-upload-field-1');
+  fireEvent(field, 'responderGrant', { nativeEvent: { pageX: 80, pageY: 340 } });
+  fireEvent(field, 'responderRelease');
+  layout(190);
+  expect(stage()).toHaveStyle({ width: 210, height: 420 });
+  expect(screen.queryByTestId('artwork-editor-dock')).toBeNull();
+  expect(screen.getByTestId('creative-upload-viewport')).toHaveProp('scrollEnabled', true);
+  const input = within(field).getByLabelText('النص');
+  fireEvent.changeText(input, 'أحمد محمد');
+  expect(input).toHaveDisplayValue('أحمد محمد');
+  expect(image().props.source).toBe(originalSource);
+  layout(420);
+  act(() => { DeviceEventEmitter.emit('keyboardDidHide'); });
+  expect(screen.queryByLabelText('النص')).toBeNull();
+  expect(screen.getByText('أحمد محمد')).toBeOnTheScreen();
+  expect(screen.getByTestId('artwork-editor-dock')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'المكان' }));
+  expect(within(screen.getByTestId('creative-upload-field-2')).getByLabelText('النص')).toHaveDisplayValue('القاعة');
+  expect(screen.queryByTestId('artwork-editor-dock')).toBeNull();
 });
 
 test('shows the fullscreen template grid and preserves selection, preview, and close actions', () => {
@@ -228,7 +312,7 @@ test.each([false, true])('keeps the creative form RTL when the device RTL flag i
     await screen.findByRole('button', { name: 'تغيير صورة التصميم' });
     fireEvent.press(screen.getByRole('button', { name: 'فتح محرّر المتغيّرات' }));
     expect(screen.getByTestId('creative-upload-editor')).toHaveStyle({ direction: 'rtl' });
-    expect(screen.getByRole('header', { name: 'محرّر المتغيّرات' })).toHaveStyle({ writingDirection: 'rtl' });
+    expect(screen.getByTestId('creative-upload-editor')).toHaveStyle({ direction: 'rtl' });
     expect(screen.getByTestId('creative-upload-stage')).toHaveStyle({ direction: 'ltr' });
   } finally {
     rtlFlag.restore();
@@ -298,7 +382,11 @@ test('edits a prepared field and requires a rendered preview before applying', a
     onClose={jest.fn()} onApply={onApply} renderPreview={renderPreview} />);
 
   fireEvent(screen.getByLabelText('صورة القالب'), 'load', { source: { width: 600, height: 400 } });
-  expect(screen.getByRole('button', { name: 'تعديل اسم المدعو' })).toHaveStyle({ left: '20%', top: '30%' });
+  const field = screen.getByRole('button', { name: 'اختيار اسم المدعو' });
+  expect(field).toHaveStyle({ left: '20%', top: '30%' });
+  fireEvent.press(field);
+  expect(screen.queryByLabelText('اسم المدعو')).toBeNull();
+  fireEvent.press(screen.getByRole('tab', { name: 'تحرير النص' }));
   const input = screen.getByLabelText('اسم المدعو');
   expect(input).toHaveDisplayValue('أحمد محمد');
   fireEvent.changeText(input, 'اسم أطول من المساحة المحجوزة للحقل');
@@ -308,9 +396,102 @@ test('edits a prepared field and requires a rendered preview before applying', a
 
   fireEvent.changeText(input, 'سارة');
   const rendered = await screen.findByLabelText('معاينة الكتابة المعدّلة');
-  expect(renderPreview).toHaveBeenLastCalledWith({ creative_text_1: 'سارة' }, expect.any(AbortSignal));
+  expect(renderPreview).toHaveBeenLastCalledWith({ creative_text_1: 'سارة' }, expect.any(AbortSignal), {});
   expect(apply()).toBeDisabled();
   fireEvent(rendered, 'load');
   fireEvent.press(apply());
-  expect(onApply).toHaveBeenCalledWith({ creative_text_1: 'سارة' }, uri);
+  expect(onApply).toHaveBeenCalledWith({ creative_text_1: 'سارة' }, uri, {});
+});
+
+test('previews the latest fractional size each frame and commits the rounded size on release', () => {
+  jest.useFakeTimers();
+  try {
+    const onPreview = jest.fn();
+    const onChange = jest.fn();
+    render(<ArtworkFontSizeControl pixels={20} maximum={600} palette={getInvitationPalette(false)}
+      onPreview={onPreview} onChange={onChange} />);
+    const slider = screen.getByTestId('creative-font-size-slider');
+    fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 100 } } });
+    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 25 } });
+    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 25.2 } });
+    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 25.5 } });
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    act(() => jest.advanceTimersByTime(16));
+    expect(onPreview).toHaveBeenCalledTimes(2);
+    expect(onPreview.mock.lastCall?.[0]).toBeCloseTo(1 + .255 ** 2 * 599);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 25.8 } });
+    fireEvent(slider, 'responderRelease', { nativeEvent: { locationX: 26 } });
+    act(() => jest.advanceTimersByTime(16));
+    expect(onPreview).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(41);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('enlarges the writing frame during the gesture and includes the final bounds when saving', async () => {
+  const design = 'data:image/png;base64,updated';
+  const renderPreview = jest.fn(async () => ({ design, proof: 'new-proof' }));
+  const onApply = jest.fn();
+  render(<CreativeUploadEditor imageUri="file:///design.png" colors={Colors.light} onClose={jest.fn()}
+    onApply={onApply} renderPreview={renderPreview}
+    initial={{ design: '', proof: 'old-proof', fields: [{
+      id: 1, label: 'اسم المدعو', text: 'أحمد', x: 20, y: 30, width: 20, height: 10,
+      fontSize: 5, fontFamily: 'tajawal', color: '#ffffff', bold: false, alignment: 'center',
+    }] }} />);
+  fireEvent(screen.getByLabelText('صورة التصميم الأصلية'), 'load', { source: { width: 600, height: 400 } });
+  fireEvent.press(screen.getByRole('tab', { name: 'حجم الخط' }));
+  const slider = screen.getByTestId('creative-font-size-slider');
+  fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 100 } } });
+  fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 30 } });
+  const frame = StyleSheet.flatten(screen.getByTestId('creative-upload-field-1').props.style);
+  expect(parseFloat(frame.width)).toBeGreaterThan(20);
+  expect(parseFloat(frame.height)).toBeGreaterThan(10);
+  expect(renderPreview).not.toHaveBeenCalled();
+  fireEvent(slider, 'responderRelease', { nativeEvent: { locationX: 40 } });
+  fireEvent.press(screen.getByRole('button', { name: 'حفظ المتغيّرات' }));
+  const fields = [expect.objectContaining({ x: 0, y: 18.75, width: 65, height: 32.5, fontSize: 16.25 })];
+  expect(renderPreview).toHaveBeenCalledWith(fields);
+  await waitFor(() => expect(onApply).toHaveBeenCalledWith({ design, proof: 'new-proof', fields }));
+});
+
+test('expands a text field around its alignment while respecting the canvas and adjacent fields', () => {
+  const box = { x: 60, y: 35, width: 30, height: 20, fontSize: 5, alignment: 'right' } as const;
+  const neighbour = { x: 47, y: 32, width: 10, height: 25 };
+  const grown = growArtworkField(box, 10, [neighbour]);
+  expect(grown.x).toBeGreaterThan(57);
+  expect(grown.x + grown.width).toBeLessThanOrEqual(100);
+  expect(grown.width).toBeGreaterThan(box.width);
+  expect(grown.height).toBe(40);
+  expect(growArtworkField(box, 4, [neighbour])).toEqual({ x: 60, y: 35, width: 30, height: 20 });
+  const atEdge = growArtworkField({ ...box, x: 85, width: 10, alignment: 'center' }, 12.500025, []);
+  expect(Math.round(atEdge.x * 10000) + Math.round(atEdge.width * 10000)).toBe(1000000);
+});
+
+test('renders a prepared template on the server after releasing the size slider', async () => {
+  jest.useFakeTimers();
+  try {
+    const renderPreview = jest.fn(async () => 'data:image/jpeg;base64,prepared');
+    render(<PreparedArtworkEditor imageUrl="/storage/creative-templates/card.jpg"
+      fields={[{ key: 'creative_text_1', label: 'اسم المدعو', default_text: 'أحمد', fontSize: 5,
+        x: 20, y: 30, width: 50, height: 22 }]}
+      values={{}} colors={Colors.light} background="#fff" border="#ccc"
+      onClose={jest.fn()} onApply={jest.fn()} renderPreview={renderPreview} />);
+    fireEvent(screen.getByLabelText('صورة القالب'), 'load', { source: { width: 600, height: 400 } });
+    fireEvent.press(screen.getByRole('tab', { name: 'حجم الخط' }));
+    const slider = screen.getByTestId('creative-font-size-slider');
+    fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 100 } } });
+    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 40 } });
+    await act(async () => { jest.advanceTimersByTime(700); });
+    expect(renderPreview).not.toHaveBeenCalled();
+    fireEvent(slider, 'responderRelease');
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(renderPreview).toHaveBeenCalledTimes(1);
+    expect(renderPreview).toHaveBeenCalledWith({ creative_text_1: 'أحمد' }, expect.any(AbortSignal),
+      { creative_text_1: { fontSize: 16.25 } });
+  } finally {
+    jest.useRealTimers();
+  }
 });

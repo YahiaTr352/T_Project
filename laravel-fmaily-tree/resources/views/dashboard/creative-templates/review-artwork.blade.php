@@ -72,7 +72,6 @@
                     @endif
                     <p id="artworkStatus" role="status"></p>
                     <div class="d-flex flex-wrap" style="gap:.6rem">
-                        <button type="button" id="artworkPreviewButton" class="btn btn-outline-primary">معاينة القالب</button>
                         <button type="submit" id="artworkSave" class="btn btn-success" disabled>
                             {{ $template->status === 'approved' ? 'حفظ القالب' : 'اعتماد القالب' }}
                         </button>
@@ -88,7 +87,8 @@
                     <label>النص الأصلي <textarea class="dashboard-input" data-key="text" required maxlength="255" rows="2"></textarea></label>
                     <label>نص للتجربة <textarea class="dashboard-input" data-key="sample" required maxlength="255" rows="2"></textarea></label>
                     <label>الخط <select class="dashboard-input" data-key="fontFamily"><option value="tajawal">تجوال</option><option value="amiri">أميري</option></select></label>
-                    <label>حجم الخط (%) <input class="dashboard-input" data-key="fontSize" type="number" required min="1" max="40" step="any"></label>
+                    <label>حجم الخط (%) <input class="dashboard-input" data-key="fontSize" type="number" required min="0.01" max="100" step="any"></label>
+                    <label>تغيير حجم الخط <input data-font-size-slider type="range" min="0.01" max="100" step="0.01"></label>
                     <label>المحاذاة <select class="dashboard-input" data-key="alignment"><option value="center">وسط</option><option value="right">يمين</option><option value="left">يسار</option></select></label>
                     <label>لون النص الجديد <input data-key="color" type="color"></label>
                     <label>لون النص الأصلي <input class="dashboard-input" data-key="sourceColor" dir="ltr" placeholder="تلقائي" pattern="#[A-Fa-f0-9]{6}" maxlength="7"></label>

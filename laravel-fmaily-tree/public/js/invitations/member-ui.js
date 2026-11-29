@@ -114,18 +114,17 @@
         expand.addEventListener('click', () => openImage(photo.currentSrc || photo.src, photo.alt)); parent.append(expand);
     });
 
-    ['preparedArtworkOriginal', 'creativeCanvasImage'].forEach((id) => {
-        const photo = document.getElementById(id);
-        if (!photo) return;
+    const preparedPhoto = document.getElementById('preparedArtworkOriginal');
+    if (preparedPhoto) {
         const expand = document.createElement('button'); expand.type = 'button'; expand.className = 'inv-image-expand';
         expand.setAttribute('aria-label', 'تكبير صورة التصميم'); expand.innerHTML = '<i class="fas fa-expand-alt" aria-hidden="true"></i>';
         expand.addEventListener('click', () => {
-            const preview = document.getElementById(id === 'preparedArtworkOriginal' ? 'preparedArtworkLive' : 'creativeCanvasPreview');
-            const current = preview && !preview.hidden ? preview : photo;
+            const preview = document.getElementById('preparedArtworkLive');
+            const current = preview && !preview.hidden ? preview : preparedPhoto;
             openImage(current.currentSrc || current.src, current.alt);
         });
-        photo.parentElement.append(expand);
-    });
+        preparedPhoto.parentElement.append(expand);
+    }
 
     const groupForm = document.querySelector('form.inv-group-form');
     if (groupForm && typeof HTMLDialogElement !== 'undefined') {

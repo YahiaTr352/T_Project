@@ -58,7 +58,7 @@ class CreativeArtworkReview
             [$fields, $samples] = $this->fields($input, memberUpload: true);
             $bytes = $file->get();
             if (! $proof || ! hash_equals($this->uploadProof($actor, $bytes, $fields, $samples), $proof)) {
-                throw new InvitationException('اعرض المعاينة بعد آخر تعديل على الحقول قبل المتابعة.', 'CREATIVE_ARTWORK_PREVIEW_REQUIRED');
+                throw new InvitationException('تعذّر التحقق من آخر تعديلات التصميم. أعد محاولة الحفظ.', 'CREATIVE_ARTWORK_PREVIEW_REQUIRED');
             }
             $background = $this->artwork->prepareUpload($bytes, $fields);
             $path = 'creative-templates/prepared/'.Str::uuid().'.png';
@@ -128,7 +128,7 @@ class CreativeArtworkReview
                 $background = $this->background($template, $background, $reuseBackground);
                 if (! $template->canPrepareArtwork() || $template->status === CreativeTemplate::STATUS_REJECTED
                     || ! hash_equals($this->proof($template, $fields, $samples, $background), $proof)) {
-                    throw new InvitationException('تغيّر القالب أو الحقول. حدّث المعاينة قبل الحفظ.', 'CREATIVE_ARTWORK_PREVIEW_REQUIRED');
+                    throw new InvitationException('تغيّر القالب أو الحقول. أعد فتح القالب ثم حاول الحفظ.', 'CREATIVE_ARTWORK_PREVIEW_REQUIRED');
                 }
 
                 $cleaned = $this->artwork->prepareTemplateBackground($template, $fields, $background);
@@ -188,7 +188,7 @@ class CreativeArtworkReview
             'fields.*.width' => 'required|numeric|between:1,100',
             'fields.*.height' => 'required|numeric|between:1,100',
             'fields.*.fontFamily' => 'required|in:amiri,tajawal',
-            'fields.*.fontSize' => 'required|numeric|between:1,40',
+            'fields.*.fontSize' => 'required|numeric|between:0.01,100',
             'fields.*.bold' => 'required|boolean',
             'fields.*.alignment' => 'required|in:left,center,right',
             'fields.*.color' => 'required|regex:/^#[a-f0-9]{6}$/i',
@@ -207,6 +207,7 @@ class CreativeArtworkReview
             $field['label'] = trim($field['label']);
             $field['text'] = trim($field['text']);
             $field['bold'] = (bool) $field['bold'];
+            $field['wrap'] = true;
             $field['sourceColor'] = ($field['sourceColor'] ?? '') ?: null;
             if ($memberUpload) {
                 $field['replacePrinted'] = (bool) ($field['replacePrinted'] ?? false);

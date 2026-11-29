@@ -111,7 +111,7 @@ class CreativeSvgArtworkTest extends TestCase
     {
         $member = $this->identity();
         $page = $this->get('/invitations/creatives')->assertOk()->assertSee('فتح محرّر المتغيّرات')
-            ->assertSee('معاينة التصميم')->assertDontSee('قالب قابل للتخصيص')
+            ->assertSee('تغيير حجم الخط')->assertDontSee('قالب قابل للتخصيص')
             ->assertDontSee('نص بديل للمعاينة')->assertDontSee('استبدال الكتابة المطبوعة');
         $page->assertDontSee('name="design_mode"', false);
         $source = fn () => $this->rasterDesign();
@@ -308,6 +308,7 @@ class CreativeSvgArtworkTest extends TestCase
         $this->identity($member);
         $this->getJson('/api/v1/invitations/creatives?editable_only=1&member_fields=1')->assertOk()
             ->assertJsonPath('data.templates.0.id', $id)
+            ->assertJsonPath('data.templates.0.editable_text_fields.0.fontSize', 4)
             ->assertJsonPath('data.templates.0.editable_text_fields.0.default_text', 'أحمد');
         $this->getJson('/api/v1/invitations/creatives')->assertOk()->assertJsonCount(0, 'data.templates');
 
@@ -316,9 +317,12 @@ class CreativeSvgArtworkTest extends TestCase
             'template_vars' => ['creative_text_1' => 'سارة'],
             'channels' => ['push'], 'recipient_type' => 'persons', 'person_ids' => [$recipient->id],
         ];
+        $unstyled = $this->postJson('/api/v1/invitations/preview-artwork', $payload)->assertOk()->json('data.artwork_image');
+        $payload['creative_text_styles'] = ['creative_text_1' => ['fontSize' => 7, 'color' => '#923acc']];
         $rendered = $this->postJson('/api/v1/invitations/preview-artwork', $payload)->assertOk()->json('data.artwork_image');
         $this->assertStringStartsWith('data:image/png;base64,', $rendered);
         $this->assertNotSame($preview['design'], $rendered);
+        $this->assertNotSame($unstyled, $rendered);
         $this->postJson('/api/v1/invitations/send', $payload)->assertCreated();
         $sent = Notification::where('person_id', $member->id)->sole()->media_path;
         $this->assertSame($rendered, 'data:image/png;base64,'.base64_encode(Storage::disk('public')->get($sent)));

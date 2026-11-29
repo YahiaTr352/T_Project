@@ -212,7 +212,8 @@
                 </div>
 
                 <input type="hidden" name="creative_id" id="creative_id" value="{{ old('creative_id') }}">
-                <span id="preparedArtworkPreview" hidden></span>
+                <span id="preparedArtworkPreview" data-template-id="{{ old('creative_id') }}"
+                    data-text-styles="{{ json_encode(old('creative_text_styles', [])) }}" hidden></span>
                 <input type="hidden" name="creative_edit_source" id="creativeArtworkSource"
                     value="{{ is_string(old('creative_edit_source')) ? old('creative_edit_source') : '' }}">
                 <input type="hidden" name="background_id" id="background_id" value="">
@@ -256,6 +257,7 @@
                                     data-id="{{ $creative->id }}" data-type="{{ $creative->invitation_type }}"
                                     data-prepared-artwork="{{ $creative->hasPreparedArtwork() || $creative->designMode() === \App\Models\CreativeTemplate::MODE_SVG ? 'true' : 'false' }}"
                                     data-artwork-revision="{{ $creative->artworkRevision() }}"
+                                    data-editable-image="{{ $creative->editableImageUrl() }}"
                                     @if ($creative->designMode() === \App\Models\CreativeTemplate::MODE_SVG)
                                         data-svg-source="{{ route('invitations.creatives.svg-source', $creative->id, absolute: false) }}"
                                     @endif
@@ -294,6 +296,7 @@
                             <img id="preparedArtworkOriginal" alt="صورة القالب" style="display:block;max-width:100%;max-height:48vh;width:auto;height:auto">
                             <img id="preparedArtworkLive" alt="معاينة الكتابة المعدّلة" hidden
                                 style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">
+                            <div id="preparedArtworkDraft" aria-hidden="true"></div>
                             <div id="preparedArtworkTargets"></div>
                         </div>
                     </div>
@@ -700,7 +703,8 @@
             const requestId = ++previewRequest;
             const data = new FormData();
             for (const [name, value] of new FormData(invitationForm)) {
-                if (name.startsWith('template_vars[') || ['_token', 'title', 'body', 'template_key', 'creative_id', 'creative_edit_source', 'svg_card', 'background_id', 'recipient_type'].includes(name)) {
+                if (name.startsWith('template_vars[') || name.startsWith('creative_text_styles[')
+                    || ['_token', 'title', 'body', 'template_key', 'creative_id', 'creative_edit_source', 'svg_card', 'background_id', 'recipient_type'].includes(name)) {
                     data.append(name, value);
                 }
                 if (name === 'person_ids[]' && !data.has('person_id')) data.set('person_id', value);

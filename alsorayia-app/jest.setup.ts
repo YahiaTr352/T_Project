@@ -44,6 +44,25 @@ jest.mock('react-native-nitro-modules', () => ({
   NitroModules: {},
 }));
 
+jest.mock('react-native-reanimated', () => {
+  const { useState } = jest.requireActual<typeof import('react')>('react');
+  const { Text, View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    default: { Text, View },
+    useSharedValue: <Value>(initial: Value) => {
+      const [shared] = useState(() => {
+        let value = initial;
+        return { get: () => value, set: (next: Value) => { value = next; } };
+      });
+      return shared;
+    },
+    useAnimatedStyle: (read: () => unknown) => read(),
+    useDerivedValue: <Value>(read: () => Value) => ({ get: read }),
+    withTiming: (target: number) => target,
+  };
+});
+
 jest.mock('@kingstinct/react-native-healthkit', () => ({
   isHealthDataAvailable: jest.fn(() => true),
   isHealthDataAvailableAsync: jest.fn(async () => true),

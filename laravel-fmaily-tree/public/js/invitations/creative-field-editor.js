@@ -8,7 +8,6 @@
     const stage = byId('creativeCanvasStage');
     const scroll = byId('creativeCanvasScroll');
     const image = byId('creativeCanvasImage');
-    const previewImage = byId('creativeCanvasPreview');
     const thumbnail = byId('submissionArtworkThumbnail');
     const editorToggle = byId('creativeEditorToggle');
     const editorIntroHint = byId('creativeEditorIntroHint');
@@ -16,25 +15,28 @@
     const fieldsList = byId('creativeFieldList');
     const settings = byId('creativeFieldSettings');
     const add = byId('creativeAddField');
-    const preview = byId('creativePreviewFields');
     const send = byId('submissionSend');
-    const review = byId('creativeSubmissionReview');
-    const confirm = byId('creativeSubmissionConfirm');
     const zoom = byId('creativeZoom');
-    const tabs = Array.from(editor.querySelectorAll('[data-creative-view]'));
     const inputs = Array.from(settings.querySelectorAll('[data-field-property]'));
+    const toolbar = editor.querySelector('.creative-editor-tools');
+    const tools = Array.from(toolbar.querySelectorAll('[data-creative-tool]'));
+    const textTool = tools.find((button) => button.dataset.creativeTool === 'text');
+    const panels = Array.from(settings.querySelectorAll('[data-creative-panel]'));
+    const sizeInput = byId('creativeFontSize');
+    const sizeRange = byId('creativeFontSizeRange');
+    const sizeSteps = Array.from(settings.querySelectorAll('[data-font-size-step]'));
+    const fieldViews = new Map();
     let fileUrl;
     let fileReady = false;
     let editorReady = false;
     let imageVersion = 0;
     let fields = [];
     let active = null;
+    let activeTool = null;
+    let sizeBaseline = null;
+    let fontPreviewFrame = null;
     let nextId = 1;
-    let drawing = false;
     let drag = null;
-    let rendered = null;
-    let currentView = 'original';
-    let request;
     let submitting = false;
     let sampler;
 
@@ -43,7 +45,7 @@
 
     function status(id, message, error = false) {
         const element = byId(id);
-        element.textContent = message;
+        if (element.textContent !== message) element.textContent = message;
         element.toggleAttribute('data-error', error);
     }
 
@@ -51,38 +53,24 @@
         upload.disabled = submitting;
         editorToggle.disabled = !editorReady || submitting;
         add.disabled = !fileReady || fields.length >= 12 || submitting;
-        preview.disabled = !fileReady || !fields.length || Boolean(request) || submitting;
-        send.disabled = Boolean(request) || submitting;
-        for (const tab of tabs) {
-            tab.disabled = tab.dataset.creativeView !== 'original' && !rendered;
-            tab.setAttribute('aria-pressed', String(tab.dataset.creativeView === currentView));
-        }
+        send.disabled = submitting;
+        settings.disabled = submitting;
+        for (const tool of tools) tool.disabled = !active || submitting;
+        stage.toggleAttribute('inert', submitting);
     }
 
-    function show(view) {
-        currentView = view;
-        const visible = view !== 'original' && rendered;
-        previewImage.hidden = !visible;
-        overlays.hidden = Boolean(visible);
-        if (visible) previewImage.src = rendered[view];
-        else previewImage.removeAttribute('src');
-        buttons();
-    }
-
-    function invalidate() {
-        request?.abort();
-        request = undefined;
-        const hadPreview = Boolean(rendered);
-        rendered = null;
-        if (hadPreview) status('creativePreviewStatus', 'حدّث المعاينة بعد تعديل الحقل.');
+    function clearStatus() {
+        status('creativePreviewStatus', '');
         status('submissionStatus', '');
-        show('original');
     }
 
     function fit() {
         if (editor.hidden || !image.naturalWidth) return;
         const width = Math.min(Math.max(140, scroll.clientWidth - 32), 580 * image.naturalWidth / image.naturalHeight);
-        stage.style.width = Math.round(width * Number(zoom.value) / 100) + 'px';
+        const displayedWidth = Math.round(width * Number(zoom.value) / 100);
+        const scale = String(displayedWidth / image.naturalWidth);
+        if (stage.style.width !== displayedWidth + 'px') stage.style.width = displayedWidth + 'px';
+        if (stage.style.getPropertyValue('--creative-artwork-scale') !== scale) stage.style.setProperty('--creative-artwork-scale', scale);
     }
 
     function setEditorOpen(open) {
@@ -90,16 +78,7 @@
         editorToggle.setAttribute('aria-expanded', String(open));
         byId('creativeEditorToggleLabel').textContent = open ? 'إخفاء محرّر المتغيّرات' : 'فتح محرّر المتغيّرات';
         if (open) fit();
-        else toggleDrawing(false);
-    }
-
-    function toggleDrawing(enabled) {
-        drawing = enabled;
-        add.setAttribute('aria-pressed', String(enabled));
-        stage.toggleAttribute('data-drawing', enabled);
-        byId('creativeCanvasHint').textContent = enabled
-            ? 'اسحب لرسم حدود الحقل، أو انقر لإضافته ثم اضبط حجمه.'
-            : 'اسحب الحقل لتحريكه، واسحب المقبض لتغيير حجمه.';
+        else if (activeTool === 'text') showTool(null);
     }
 
     function applyPosition(element, field) {
@@ -109,70 +88,166 @@
         });
     }
 
+    function updateFieldView(field) {
+        const view = fieldViews.get(field.id);
+        if (!view) return;
+        const { region, label, content, chip, input, target } = view;
+        const title = field.label || 'حقل كتابة';
+        target.setAttribute('aria-label', 'تحديد ' + title);
+        input.setAttribute('aria-label', 'نص ' + title);
+        if (label.textContent !== title) label.textContent = chip.textContent = title;
+        updateFieldText(field, view);
+        Object.assign(content.style, {
+            color: field.color, textAlign: field.alignment,
+            fontFamily: field.fontFamily === 'amiri' ? '"Creative Amiri", serif' : '"Creative Tajawal", sans-serif',
+            fontWeight: field.bold ? '700' : '400',
+        });
+        content.style.setProperty('--creative-font-size', field.fontPixels + 'px');
+        applyPosition(region, field);
+    }
+
+    function updateFieldText(field, { text, input }) {
+        const value = field.text || 'النص';
+        const displayed = value.endsWith('\n') ? value + '\u00a0' : value;
+        if (text.textContent !== displayed) text.textContent = displayed;
+        if (input.value !== field.text) input.value = field.text;
+    }
+
+    function updateSelection(field) {
+        const view = fieldViews.get(field?.id);
+        if (!view) return;
+        const selected = field === active;
+        const editing = selected && activeTool === 'text';
+        view.region.toggleAttribute('data-selected', selected);
+        view.region.toggleAttribute('data-editing', editing);
+        view.target.setAttribute('aria-pressed', String(selected));
+        view.chip.setAttribute('aria-pressed', String(selected));
+        view.target.hidden = editing;
+        view.input.hidden = !editing;
+    }
+
     function renderFields() {
+        fieldViews.clear();
         const regions = document.createDocumentFragment();
         const chips = document.createDocumentFragment();
         for (const field of fields) {
-            const selected = field === active;
-            const region = document.createElement('button');
-            region.type = 'button';
+            const region = document.createElement('div');
             region.dataset.field = field.id;
             region.className = 'creative-editor-region';
-            region.setAttribute('aria-pressed', String(selected));
-            region.setAttribute('aria-label', 'تحديد حقل ' + field.label);
+            const target = document.createElement('button');
+            target.type = 'button';
+            target.className = 'creative-editor-region-target';
+            target.addEventListener('click', (event) => {
+                if (event.detail !== 0 || submitting) return;
+                select(field);
+                showTool('text');
+            });
             const label = document.createElement('span');
             label.dir = 'auto';
-            label.textContent = field.label || 'حقل كتابة';
+            label.className = 'creative-editor-region-label';
+            const content = document.createElement('div');
+            content.className = 'creative-editor-region-content';
+            const lines = document.createElement('div');
+            lines.className = 'creative-editor-region-lines';
+            const text = document.createElement('span');
+            text.className = 'creative-editor-region-text';
+            text.setAttribute('aria-hidden', 'true');
+            const input = document.createElement('textarea');
+            input.id = 'creative-field-text-' + field.id;
+            input.className = 'creative-editor-region-input';
+            input.dir = 'rtl';
+            input.rows = 1;
+            input.maxLength = 255;
+            input.placeholder = 'النص';
+            input.addEventListener('input', () => {
+                field.text = input.value;
+                updateFieldText(field, { text, input });
+                clearStatus();
+            });
+            input.addEventListener('blur', () => {
+                if (field === active && activeTool === 'text') showTool(null);
+            });
+            input.addEventListener('keydown', (event) => {
+                if (event.key !== 'Escape' || event.isComposing) return;
+                event.preventDefault();
+                event.stopPropagation();
+                showTool(null);
+                target.focus({ preventScroll: true });
+            });
+            lines.append(text, input);
+            content.append(lines);
             const handle = document.createElement('span');
             handle.className = 'creative-editor-handle';
             handle.dataset.resize = 'true';
             handle.setAttribute('aria-hidden', 'true');
-            region.append(label, handle);
-            applyPosition(region, field);
+            region.append(label, content, target, handle);
             regions.append(region);
 
             const chip = document.createElement('button');
             chip.type = 'button';
             chip.dataset.select = field.id;
-            chip.setAttribute('aria-pressed', String(selected));
-            chip.textContent = field.label || 'حقل كتابة';
             chips.append(chip);
+            fieldViews.set(field.id, { region, label, content, text, chip, input, target });
+            updateFieldView(field);
+            updateSelection(field);
         }
-        if (drag?.draft) regions.append(drag.draft);
         overlays.replaceChildren(regions);
         fieldsList.replaceChildren(chips);
     }
 
     function syncSettings() {
-        settings.hidden = !active;
+        settings.hidden = !active || activeTool === 'text';
         byId('creativeFieldsEmpty').hidden = Boolean(active);
-        if (!active) return;
+        for (const tool of tools) tool.disabled = !active || submitting;
+        if (!active) {
+            textTool.removeAttribute('aria-controls');
+            return;
+        }
+        textTool.setAttribute('aria-controls', fieldViews.get(active.id).input.id);
         for (const input of inputs) {
             const value = active[input.dataset.fieldProperty];
             if (input.type === 'checkbox') input.checked = value;
             else input.value = value;
         }
+        sizeRange.value = active.fontPixels;
+        syncSizeSteps();
+    }
+
+    function showTool(tool) {
+        activeTool = tool;
+        sizeBaseline = tool === 'size' && active ? { ...active } : null;
+        for (const button of tools) button.setAttribute('aria-pressed', String(button.dataset.creativeTool === tool));
+        const editing = tool === 'text' && Boolean(active);
+        toolbar.hidden = editing;
+        settings.hidden = !active || editing;
+        for (const panel of panels) {
+            panel.hidden = panel.dataset.creativePanel !== tool;
+            for (const input of panel.querySelectorAll('input, select')) input.disabled = panel.hidden;
+        }
+        updateSelection(active);
+        if (editing) {
+            const { input } = fieldViews.get(active.id);
+            if (document.activeElement === input) return;
+            input.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            input.focus({ preventScroll: true });
+            input.setSelectionRange(input.value.length, input.value.length);
+        }
     }
 
     function select(field) {
+        if (field === active) return;
+        const previous = active;
+        sizeBaseline = activeTool === 'size' && field ? { ...field } : null;
         active = field;
-        if (currentView !== 'original') show('original');
         syncSettings();
-        renderFields();
+        updateSelection(previous);
+        updateSelection(active);
     }
 
-    function point(event) {
-        const box = stage.getBoundingClientRect();
+    function point(event, box) {
         return {
             x: clamp((event.clientX - box.left) * 100 / box.width, 0, 100),
             y: clamp((event.clientY - box.top) * 100 / box.height, 0, 100),
-        };
-    }
-
-    function rectangle(start, end) {
-        return {
-            x: percent(Math.min(start.x, end.x)), y: percent(Math.min(start.y, end.y)),
-            width: percent(Math.abs(start.x - end.x)), height: percent(Math.abs(start.y - end.y)),
         };
     }
 
@@ -181,6 +256,70 @@
         field.y = percent(clamp(field.y, 0, 99));
         field.width = percent(clamp(field.width, 1, 100 - field.x));
         field.height = percent(clamp(field.height, 1, 100 - field.y));
+    }
+
+    function growFieldForFont(box, pixels) {
+        const { x, y, width, height } = box;
+        if (pixels <= box.fontPixels) return { x, y, width, height };
+        const scale = pixels / box.fontPixels;
+        const right = x + width;
+        const bottom = y + height;
+        const clearance = .0002;
+        let minX = 0;
+        let maxX = 100;
+        for (const other of fields) {
+            if (other.id === box.id || other.y >= bottom || other.y + other.height <= y) continue;
+            const otherRight = other.x + other.width;
+            if (otherRight <= x + 1e-8) minX = Math.max(minX, Math.min(x, otherRight + clearance));
+            if (other.x >= right - 1e-8) maxX = Math.min(maxX, Math.max(right, other.x - clearance));
+        }
+        const grownWidth = Math.min(width * scale, maxX - minX);
+        const anchor = box.alignment === 'right' ? 1 : box.alignment === 'left' ? 0 : .5;
+        const grownX = clamp(x - (grownWidth - width) * anchor, minX, maxX - grownWidth);
+
+        let minY = 0;
+        let maxY = 100;
+        for (const other of fields) {
+            if (other.id === box.id || other.x >= grownX + grownWidth || other.x + other.width <= grownX) continue;
+            const otherBottom = other.y + other.height;
+            if (otherBottom <= y + 1e-8) minY = Math.max(minY, Math.min(y, otherBottom + clearance));
+            if (other.y >= bottom - 1e-8) maxY = Math.min(maxY, Math.max(bottom, other.y - clearance));
+        }
+        const grownHeight = Math.min(height * scale, maxY - minY);
+        const grownY = clamp(y - (grownHeight - height) / 2, minY, maxY - grownHeight);
+        const precision = 10000;
+        const leftUnits = Math.round(grownX * precision);
+        const topUnits = Math.round(grownY * precision);
+        return {
+            x: leftUnits / precision,
+            y: topUnits / precision,
+            width: Math.min(Math.round(grownWidth * precision), 100 * precision - leftUnits) / precision,
+            height: Math.min(Math.round(grownHeight * precision), 100 * precision - topUnits) / precision,
+        };
+    }
+
+    function updateFontSize(pixels) {
+        if (active.fontPixels === pixels) return;
+        if (!sizeBaseline || sizeBaseline.id !== active.id) sizeBaseline = { ...active };
+        Object.assign(active, growFieldForFont(sizeBaseline, pixels), { fontPixels: pixels });
+        syncSizeSteps();
+        clearStatus();
+        if (fontPreviewFrame !== null) return;
+        fontPreviewFrame = requestAnimationFrame(() => {
+            fontPreviewFrame = null;
+            const view = fieldViews.get(active?.id);
+            if (!view) return;
+            view.content.style.setProperty('--creative-font-size', active.fontPixels + 'px');
+            applyPosition(view.region, active);
+        });
+    }
+
+    function syncSizeSteps() {
+        const pixels = Math.round(active.fontPixels);
+        for (const button of sizeSteps) {
+            const next = pixels + Number(button.dataset.fontSizeStep);
+            button.disabled = next < 1 || next > Number(sizeInput.max);
+        }
     }
 
     function matchColor(region) {
@@ -196,23 +335,22 @@
         return backdrop[2] < 142 ? '#fff5e8' : '#182f28';
     }
 
-    function createField(region) {
-        if (fields.length >= 12) return;
-        bounded(region);
+    function createField() {
+        if (!editorReady || fields.length >= 12 || submitting) return;
+        const region = { x: 32, y: 44, width: 36, height: 12 };
         const shortSide = Math.min(image.naturalWidth, image.naturalHeight);
-        const suggested = clamp(Math.round(region.height / 100 * image.naturalHeight * .48), Math.ceil(shortSide * .01), Math.floor(shortSide * .4));
+        const suggested = clamp(Math.round(region.height / 100 * image.naturalHeight * .32), 1, shortSide);
+        const id = nextId++;
         const field = {
-            ...region, id: nextId++, label: '', text: '', fontPixels: suggested,
+            ...region, id, label: 'حقل ' + id, text: '', fontPixels: suggested,
             fontFamily: 'tajawal', bold: false, alignment: 'center', color: matchColor(region),
         };
+        showTool(null);
         fields.push(field);
-        invalidate();
+        clearStatus();
+        renderFields();
         select(field);
-        settings.querySelector('[data-field-property="label"]').focus({ preventScroll: true });
-    }
-
-    function place(at) {
-        createField({ x: clamp(at.x - 16, 0, 68), y: clamp(at.y - 4, 0, 92), width: 32, height: 8 });
+        buttons();
     }
 
     async function openFile() {
@@ -223,6 +361,7 @@
         sampler = null;
         fields = [];
         active = null;
+        showTool(null);
         nextId = 1;
         setEditorOpen(false);
         thumbnail.hidden = true;
@@ -230,10 +369,9 @@
         image.removeAttribute('src');
         editorIntroHint.textContent = 'اختر صورة، ثم افتح المحرّر لتحديد مكان كل حقل وضبط تنسيقه.';
         zoom.value = '100';
-        invalidate();
+        clearStatus();
         syncSettings();
         renderFields();
-        byId('creativeCanvasHint').textContent = 'اختر «إضافة حقل» ثم انقر أو اسحب على الصورة.';
         const file = upload.files[0];
         byId('submissionFileName').textContent = file?.name || (adminUpload ? 'اختر صورة التصميم' : 'اختر صورة تصميمك');
         if (!file) return;
@@ -267,9 +405,7 @@
                 sampler = canvas.getContext('2d', { willReadFrequently: true });
                 sampler?.drawImage(image, 0, 0, canvas.width, canvas.height);
                 const shortSide = Math.min(image.naturalWidth, image.naturalHeight);
-                const size = settings.querySelector('[data-field-property="fontPixels"]');
-                size.min = Math.ceil(shortSide * .01);
-                size.max = Math.floor(shortSide * .4);
+                sizeInput.max = sizeRange.max = shortSide;
             }
             buttons();
         } catch {
@@ -296,48 +432,17 @@
         return result;
     }
 
-    async function previewFields() {
-        const size = settings.querySelector('[data-field-property="fontPixels"]');
-        const invalid = fields.find((field) => !field.label.trim() || !field.text.trim()
-            || !(field.fontPixels >= Number(size.min) && field.fontPixels <= Number(size.max)));
-        if (invalid) {
-            setEditorOpen(true);
-            select(invalid);
-            status('creativePreviewStatus', 'اكتب اسم الحقل والنص الذي سيظهر فيه، وحدّد حجم الخط.', true);
-            return;
-        }
-        const controller = new AbortController();
-        request = controller;
+    async function prepareFields(fieldsJson) {
         const data = new FormData();
         data.set('_token', form.elements._token.value);
         data.set('image', upload.files[0]);
-        data.set('fields', fieldsPayload());
-        status('creativePreviewStatus', 'جارٍ تجهيز المعاينة…');
-        buttons();
-        try {
-            const response = await fetch(form.dataset.previewUrl, {
-                method: 'POST', body: data, headers: { Accept: 'application/json' }, signal: controller.signal,
-            });
-            const result = await responseData(response, 'تعذّر تجهيز المعاينة. حاول مرة أخرى.');
-            if (controller.signal.aborted) return;
-            const decoded = new Image();
-            decoded.src = result.design;
-            await decoded.decode();
-            if (controller.signal.aborted) return;
-            rendered = { design: result.design, proof: result.proof };
-            show('design');
-            status('creativePreviewStatus', 'المعاينة جاهزة. راجع النص وتنسيقه قبل المتابعة.');
-            status('submissionStatus', '');
-            return true;
-        } catch (error) {
-            if (controller.signal.aborted) return;
-            rendered = null;
-            show('original');
-            status('creativePreviewStatus', error.message || 'تعذّر تجهيز المعاينة.', true);
-        } finally {
-            if (request === controller) request = undefined;
-            buttons();
-        }
+        data.set('fields', fieldsJson);
+        const response = await fetch(form.dataset.previewUrl, {
+            method: 'POST', body: data, headers: { Accept: 'application/json' },
+        });
+        const result = await responseData(response, 'تعذّر تجهيز التصميم للحفظ.');
+        if (!result.proof) throw new Error('تعذّر تجهيز التصميم للحفظ.');
+        return result.proof;
     }
 
     upload.addEventListener('change', () => void openFile());
@@ -364,79 +469,91 @@
         if (!editorReady) return;
         setEditorOpen(editor.hidden);
     });
-    add.addEventListener('click', () => {
-        show('original');
-        toggleDrawing(!drawing);
-        if (drawing) stage.focus({ preventScroll: true });
-    });
+    add.addEventListener('click', createField);
     zoom.addEventListener('input', fit);
     if ('ResizeObserver' in window) new ResizeObserver(fit).observe(scroll);
     else window.addEventListener('resize', fit);
-    for (const tab of tabs) tab.addEventListener('click', () => { toggleDrawing(false); show(tab.dataset.creativeView); });
     fieldsList.addEventListener('click', (event) => {
         const id = event.target.closest('[data-select]')?.dataset.select;
-        if (id) select(fields.find((field) => field.id === Number(id)));
+        if (!id || submitting) return;
+        select(fields.find((field) => field.id === Number(id)));
+        showTool('text');
     });
-    overlays.addEventListener('click', (event) => {
-        const id = event.target.closest('[data-field]')?.dataset.field;
-        if (!drawing && id) select(fields.find((field) => field.id === Number(id)));
-    });
+    for (const button of tools) {
+        button.addEventListener('click', () => showTool(button.dataset.creativeTool === activeTool ? null : button.dataset.creativeTool));
+    }
     settings.addEventListener('input', (event) => {
         const input = event.target;
         const key = input.dataset.fieldProperty;
         if (!active || !key || (input.type === 'number' && input.value === '')) return;
-        active[key] = input.type === 'checkbox' ? input.checked : input.type === 'number' ? input.valueAsNumber : input.value;
-        bounded(active);
-        invalidate();
-        renderFields();
+        const value = input.type === 'checkbox' ? input.checked : input.type === 'number' ? input.valueAsNumber : input.value;
+        if (key === 'fontPixels') {
+            if (!(value >= 1 && value <= Number(sizeInput.max))) return;
+            sizeRange.value = value;
+            updateFontSize(value);
+            return;
+        }
+        active[key] = value;
+        if (input.type === 'number') {
+            bounded(active);
+            if (activeTool === 'size') sizeBaseline = { ...active };
+        }
+        clearStatus();
+        updateFieldView(active);
     });
+    sizeRange.addEventListener('input', () => {
+        if (!active || submitting) return;
+        const pixels = sizeRange.valueAsNumber;
+        const displayed = String(Math.round(pixels));
+        if (sizeInput.value !== displayed) sizeInput.value = displayed;
+        updateFontSize(pixels);
+    });
+    sizeRange.addEventListener('change', () => {
+        if (!active || submitting) return;
+        const pixels = Math.round(sizeRange.valueAsNumber);
+        sizeInput.value = sizeRange.value = pixels;
+        updateFontSize(pixels);
+    });
+    for (const button of sizeSteps) {
+        button.addEventListener('click', () => {
+            if (!active || submitting) return;
+            const pixels = clamp(Math.round(active.fontPixels) + Number(button.dataset.fontSizeStep), 1, Number(sizeInput.max));
+            sizeInput.value = sizeRange.value = pixels;
+            updateFontSize(pixels);
+        });
+    }
     settings.addEventListener('change', (event) => {
         if (event.target.type === 'number') syncSettings();
     });
     byId('creativeRemoveField').addEventListener('click', () => {
+        showTool(null);
         fields = fields.filter((field) => field !== active);
-        invalidate();
+        clearStatus();
         select(fields[0] ?? null);
+        renderFields();
+        buttons();
     });
-    stage.addEventListener('keydown', (event) => {
-        if (event.target === stage && drawing && event.key === 'Enter') {
-            event.preventDefault();
-            toggleDrawing(false);
-            place({ x: 50, y: 50 });
-        }
-        if (event.key === 'Escape') toggleDrawing(false);
-    });
-
     stage.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0 || drag || currentView !== 'original') return;
-        const start = point(event);
-        if (drawing) {
-            const draft = document.createElement('div');
-            draft.className = 'creative-editor-region creative-editor-draft';
-            drag = { pointer: event.pointerId, start, draft };
-            overlays.append(draft);
-        } else {
-            const field = fields.find((item) => item.id === Number(event.target.closest('[data-field]')?.dataset.field));
-            if (!field) return;
-            const resize = Boolean(event.target.closest('[data-resize]'));
-            select(field);
-            drag = { pointer: event.pointerId, start, field, before: { ...field }, resize, changed: false };
-        }
+        if (event.button !== 0 || drag || submitting || event.target.closest('textarea, button:not(.creative-editor-region-target)')) return;
+        const field = fields.find((item) => item.id === Number(event.target.closest('[data-field]')?.dataset.field));
+        if (activeTool === 'text') showTool(null);
+        if (!field) return;
+        const bounds = stage.getBoundingClientRect();
+        const start = point(event, bounds);
+        const resize = Boolean(event.target.closest('[data-resize]'));
+        select(field);
+        drag = { pointer: event.pointerId, start, bounds, field, before: { ...field }, resize, changed: false };
         event.preventDefault();
         stage.setPointerCapture(event.pointerId);
     });
     stage.addEventListener('pointermove', (event) => {
         if (drag?.pointer !== event.pointerId) return;
-        const next = point(event);
-        if (drag.draft) {
-            applyPosition(drag.draft, rectangle(drag.start, next));
-            return;
-        }
+        const next = point(event, drag.bounds);
         const dx = next.x - drag.start.x;
         const dy = next.y - drag.start.y;
         if (!drag.changed && Math.hypot(dx, dy) < .25) return;
         const { field, before } = drag;
-        if (!drag.changed) invalidate();
+        if (!drag.changed) clearStatus();
         drag.changed = true;
         if (drag.resize) {
             field.width = before.width + dx;
@@ -446,40 +563,44 @@
             field.y = clamp(before.y + dy, 0, 100 - before.height);
         }
         bounded(field);
-        syncSettings();
-        renderFields();
+        const element = fieldViews.get(field.id)?.region;
+        if (!element) return;
+        if (drag.resize) applyPosition(element, field);
+        else element.style.transform = 'translate(' + (field.x - before.x) * drag.bounds.width / 100
+            + 'px, ' + (field.y - before.y) * drag.bounds.height / 100 + 'px)';
     });
     stage.addEventListener('pointerup', (event) => {
         if (drag?.pointer !== event.pointerId) return;
         const current = drag;
         drag = null;
-        if (!current.draft) return;
-        const end = point(event);
-        const region = rectangle(current.start, end);
-        current.draft.remove();
-        toggleDrawing(false);
-        if (region.width < 1 || region.height < 1) place(end);
-        else createField(region);
+        finishDrag(current);
+        if (!current.resize && !current.changed) showTool('text');
     });
     stage.addEventListener('pointercancel', () => {
-        drag?.draft?.remove();
+        if (drag) finishDrag(drag);
         drag = null;
-        toggleDrawing(false);
     });
-    preview.addEventListener('click', () => void previewFields());
-
+    function finishDrag(current) {
+        if (!current.changed) return;
+        const element = fieldViews.get(current.field.id)?.region;
+        if (!element) return;
+        element.style.transform = '';
+        applyPosition(element, current.field);
+        if (activeTool === 'size') sizeBaseline = { ...current.field };
+        syncSettings();
+    }
     async function submitDesign() {
-        if (submitting || !fileReady || (fields.length && !rendered)) return;
         const data = new FormData(form);
-        if (fields.length) {
-            data.set('fields', fieldsPayload());
-            data.set('proof', rendered.proof);
-        }
+        const fieldsJson = fields.length ? fieldsPayload() : null;
         submitting = true;
         buttons();
         const fallback = adminUpload ? 'تعذّر حفظ القالب. حاول مرة أخرى.' : 'تعذّر إرسال التصميم. حاول مرة أخرى.';
         status('submissionStatus', adminUpload ? 'جارٍ حفظ القالب…' : 'جارٍ إرسال التصميم للمراجعة…');
         try {
+            if (fieldsJson) {
+                data.set('fields', fieldsJson);
+                data.set('proof', await prepareFields(fieldsJson));
+            }
             const response = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: data });
             const result = await responseData(response, fallback);
             const redirect = result.redirect_url || result.data?.redirect_url;
@@ -490,6 +611,7 @@
             window.location.assign(redirect);
         } catch (error) {
             status('submissionStatus', error.message || fallback, true);
+            if (fieldsJson) status('creativePreviewStatus', error.message || fallback, true);
             submitting = false;
             buttons();
         }
@@ -506,32 +628,23 @@
     }, true);
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (submitting || request) return;
+        if (submitting || drag) return;
         if (!fileReady) {
             if (!byId('submissionStatus').hasAttribute('data-error')) {
                 status('submissionStatus', 'انتظر حتى تظهر الصورة، ثم حاول مرة أخرى.');
             }
             return;
         }
-        if (!fields.length || rendered) {
-            await submitDesign();
+        const invalid = fields.find((field) => !field.label.trim() || !field.text.trim());
+        if (invalid) {
+            setEditorOpen(true);
+            select(invalid);
+            showTool('text');
+            status('creativePreviewStatus', 'اكتب النص داخل الحقل المحدد.', true);
+            status('submissionStatus', 'أكمل بيانات الحقول قبل المتابعة.', true);
             return;
         }
-
-        status('submissionStatus', adminUpload ? 'جارٍ تجهيز المعاينة قبل الحفظ…' : 'جارٍ تجهيز المعاينة قبل الإرسال…');
-        if (await previewFields()) {
-            byId('creativeSubmissionPreview').src = rendered.design;
-            review.showModal();
-            confirm.focus();
-        } else {
-            status('submissionStatus', byId('creativePreviewStatus').textContent, true);
-        }
-    });
-    byId('creativeSubmissionReturn').addEventListener('click', () => review.close());
-    confirm.addEventListener('click', () => {
-        if (!form.reportValidity()) return;
-        review.close();
-        void submitDesign();
+        await submitDesign();
     });
     buttons();
 })();

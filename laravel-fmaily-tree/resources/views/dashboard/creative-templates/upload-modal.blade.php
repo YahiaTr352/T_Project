@@ -46,9 +46,6 @@
                     <button type="submit" id="submissionSend" class="creative-editor-button creative-editor-primary">حفظ القالب</button>
                 </div>
 
-                @include('web-site.invitations.partials.creative-submission-review', [
-                    'reviewTitle' => 'راجع التصميم قبل الحفظ', 'confirmLabel' => 'تأكيد حفظ القالب',
-                ])
             </form>
         </div>
     </div>

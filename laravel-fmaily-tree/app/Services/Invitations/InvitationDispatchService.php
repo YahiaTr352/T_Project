@@ -16,6 +16,13 @@ use Illuminate\Support\Collection;
 
 class InvitationDispatchService
 {
+    public const CREATIVE_TEXT_STYLE_RULES = [
+        'creative_text_styles' => 'nullable|array|max:12',
+        'creative_text_styles.*' => 'required|array:fontSize,color',
+        'creative_text_styles.*.fontSize' => 'sometimes|numeric|between:0.01,100',
+        'creative_text_styles.*.color' => 'sometimes|string|regex:/^#[a-f0-9]{6}$/i',
+    ];
+
     private const SELF_INVITATION_MESSAGE = 'لا يمكنك إرسال دعوة لنفسك.';
 
     public function __construct(
@@ -204,7 +211,7 @@ class InvitationDispatchService
         }
 
         if ($creative->editable_text) {
-            $path = $this->cards->renderEditableArtwork($creative, $payload['template_vars'] ?? []);
+            $path = $this->cards->renderEditableArtwork($creative, $payload['template_vars'] ?? [], styles: $payload['creative_text_styles'] ?? []);
             if (! $path) {
                 throw new InvitationException('تعذّر تجهيز صورة الدعوة. جرّب قالب صورة آخر.', 'CREATIVE_RENDER_FAILED', 422);
             }
@@ -261,7 +268,9 @@ class InvitationDispatchService
             throw new InvitationException('اختر قالب صورة متاحًا للتعديل.', 'CREATIVE_EDITS_UNAVAILABLE', 422);
         }
 
-        $preview = $this->cards->renderEditableArtwork($creative, $payload['template_vars'] ?? [], inlinePreview: true);
+        $preview = $this->cards->renderEditableArtwork(
+            $creative, $payload['template_vars'] ?? [], inlinePreview: true, styles: $payload['creative_text_styles'] ?? [],
+        );
         if (! $preview) {
             throw new InvitationException('تعذّر تجهيز معاينة القالب.', 'CREATIVE_RENDER_FAILED', 422);
         }

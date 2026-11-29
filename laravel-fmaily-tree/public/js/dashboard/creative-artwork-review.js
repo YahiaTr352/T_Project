@@ -8,7 +8,6 @@
     const status = byId('artworkStatus');
     const preview = byId('artworkPreview');
     const previewPanel = byId('artworkPreviewPanel');
-    const previewButton = byId('artworkPreviewButton');
     const save = byId('artworkSave');
     const draw = byId('artworkDraw');
     const add = byId('artworkAdd');
@@ -16,22 +15,26 @@
     let nextId = 1;
     let proof = null;
     let revision = 0;
-    let busy = false;
+    let saving = false;
+    let timer;
+    let request;
     let start = null;
     let selection = null;
 
     function buttons() {
-        previewButton.disabled = busy || !rows.size;
-        save.disabled = busy || !proof || form.dataset.canApprove !== 'true';
-        draw.disabled = add.disabled = rows.size >= 12 || !original.naturalWidth;
+        save.disabled = saving || !proof || form.dataset.canApprove !== 'true';
+        draw.disabled = add.disabled = saving || rows.size >= 12 || !original.naturalWidth;
     }
 
     function invalidate() {
         revision++;
+        clearTimeout(timer);
+        request?.abort();
         proof = null;
         status.textContent = '';
-        previewPanel.hidden = true;
+        if (!rows.size) previewPanel.hidden = true;
         buttons();
+        if (rows.size && !form.querySelector(':invalid')) timer = setTimeout(previewDraft, 350);
     }
 
     function fieldValues(row) {
@@ -59,13 +62,20 @@
         nextId = Math.max(nextId, id + 1);
         const row = byId('artworkFieldTemplate').content.firstElementChild.cloneNode(true);
         const defaults = {
-            fontSize: Math.max(1, Math.min(40, Math.round(region.height * original.naturalHeight / Math.min(original.naturalWidth, original.naturalHeight) * .55) || 4)),
+            fontSize: Math.max(.01, Math.min(100, Math.round(region.height * original.naturalHeight / Math.min(original.naturalWidth, original.naturalHeight) * .32) || 4)),
             fontFamily: 'tajawal', alignment: 'center', color: '#111827', ...region, ...values,
         };
         for (const input of row.querySelectorAll('[data-key]')) {
             if (input.type === 'checkbox') input.checked = defaults[input.dataset.key] ?? false;
             else input.value = defaults[input.dataset.key] ?? '';
         }
+        const fontSize = row.querySelector('[data-key="fontSize"]');
+        const fontSlider = row.querySelector('[data-font-size-slider]');
+        fontSlider.value = fontSize.value;
+        fontSlider.addEventListener('input', () => {
+            fontSize.value = fontSlider.value;
+            fontSize.dispatchEvent(new Event('input', { bubbles: true }));
+        });
         const mask = document.createElement('button');
         mask.type = 'button';
         mask.setAttribute('aria-pressed', 'false');
@@ -77,6 +87,7 @@
             position(mask, field);
         };
         row.addEventListener('input', () => {
+            if (fontSize.value !== '') fontSlider.value = fontSize.value;
             sync();
             invalidate();
         });
@@ -147,48 +158,65 @@
     original.addEventListener('load', buttons);
     original.addEventListener('error', () => { status.textContent = 'تعذّر عرض التصميم الأصلي.'; });
 
-    async function send(previewing) {
-        if (busy || (!previewing && !proof) || !form.reportValidity()) return;
-        const current = revision;
+    function formData() {
         const data = new FormData(form);
         data.set('fields', JSON.stringify(Array.from(rows, ([id, { row }]) => ({ id, ...fieldValues(row) }))));
-        if (proof) data.set('proof', proof);
-        busy = true;
-        buttons();
-        status.textContent = previewing ? 'جارٍ تجهيز المعاينة…' : 'جارٍ حفظ القالب…';
+        return data;
+    }
+
+    async function post(url, data, signal) {
+        const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json' }, body: data, signal });
+        const result = await response.json();
+        if (!response.ok) throw new Error(Object.values(result.errors || {}).flat()[0] || result.message);
+        return result;
+    }
+
+    async function previewDraft() {
+        if (saving) return;
+        const current = revision;
+        const controller = new AbortController();
+        request = controller;
+        status.textContent = 'جارٍ تحديث المعاينة…';
         try {
-            const response = await fetch(previewing ? form.dataset.previewUrl : form.action, {
-                method: 'POST', headers: { Accept: 'application/json' }, body: data,
-            });
-            const result = await response.json();
-            if (!response.ok) throw new Error(Object.values(result.errors || {}).flat()[0] || result.message);
-            if (!previewing) {
-                window.location.assign(result.redirect_url);
-                return;
-            }
+            const result = await post(form.dataset.previewUrl, formData(), controller.signal);
             if (current !== revision) return;
-            preview.src = result.image;
-            await preview.decode();
+            const image = new Image();
+            image.src = result.image;
+            await image.decode();
             if (current !== revision) return;
+            preview.src = image.src;
             previewPanel.hidden = false;
             proof = result.proof;
-            status.textContent = 'راجع النص البديل على التصميم. يمكنك الاعتماد إذا كانت المعاينة مناسبة.';
+            status.textContent = '';
         } catch (error) {
             if (current === revision) status.textContent = error.message || 'تعذّر تجهيز القالب. حاول مرة أخرى.';
         } finally {
-            busy = false;
             buttons();
         }
     }
 
-    previewButton.addEventListener('click', () => void send(true));
     form.addEventListener('invalid', (event) => {
         const row = event.target.closest('details');
         if (row) row.open = true;
     }, true);
-    form.addEventListener('submit', (event) => {
+    form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        void send(false);
+        if (saving || !proof || !form.reportValidity()) return;
+        const data = formData();
+        data.set('proof', proof);
+        saving = true;
+        buttons();
+        form.toggleAttribute('inert', true);
+        status.textContent = 'جارٍ حفظ القالب…';
+        try {
+            const result = await post(form.action, data);
+            window.location.assign(result.redirect_url);
+        } catch (error) {
+            status.textContent = error.message || 'تعذّر حفظ القالب. حاول مرة أخرى.';
+            saving = false;
+            form.removeAttribute('inert');
+            buttons();
+        }
     });
     for (const [key, values] of Object.entries(JSON.parse(byId('artworkInitial').textContent))) {
         addField(values, values, Number(key.split('_').at(-1)) || nextId);

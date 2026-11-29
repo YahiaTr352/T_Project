@@ -323,14 +323,12 @@
         border-color: var(--inv-border);
     }
     .inv-creative-page .creative-editor-intro h3,
-    .inv-creative-page .creative-editor-heading h3,
     .inv-creative-page .creative-editor-inspector h4,
     .inv-creative-page .creative-editor-inspector label {
         color: var(--inv-text);
     }
     .inv-creative-page .creative-editor-intro p,
-    .inv-creative-page .creative-editor-hint,
-    .inv-creative-page .creative-editor-heading p {
+    .inv-creative-page .creative-editor-hint {
         color: var(--inv-muted);
     }
     .inv-creative-page .creative-editor-heading {
@@ -341,7 +339,8 @@
         background: var(--inv-surface);
         border-inline-start-color: var(--inv-border);
     }
-    .inv-creative-page .creative-editor-inspector label > :is(input:not([type="checkbox"]),select,textarea) {
+    .inv-creative-page .creative-editor-inspector label > :is(input:not([type="checkbox"]),select),
+    .inv-creative-page .creative-editor-size-entry input {
         background: var(--inv-surface-alt);
         border-color: var(--inv-border);
         color: var(--inv-text);
@@ -356,14 +355,18 @@
         border-color: transparent;
         color: #ffffff;
     }
-    .inv-creative-page .creative-editor-tabs {
-        background: var(--inv-surface-alt);
+    .inv-creative-page .creative-field-editor {
+        --creative-editor-background: var(--inv-surface);
     }
-    .inv-creative-page .creative-editor-tabs button,
     .inv-creative-page .creative-editor-field-list button {
         color: var(--inv-text-secondary);
     }
-    .inv-creative-page .creative-editor-tabs button[aria-pressed="true"],
+    .inv-creative-page .creative-editor-tools button { color: var(--inv-text-secondary); }
+    .inv-creative-page .creative-editor-tools button[aria-pressed="true"] {
+        background: var(--inv-pill-bg);
+        border-color: var(--inv-border-strong);
+        color: var(--inv-pill-text);
+    }
     .inv-creative-page .creative-editor-field-list button[aria-pressed="true"] {
         background: var(--inv-pill-bg);
         color: var(--inv-pill-text);
@@ -371,11 +374,6 @@
     .inv-creative-page .creative-editor-scroll {
         background-color: var(--inv-surface-alt);
         border-color: var(--inv-border);
-    }
-    .inv-creative-page .creative-editor-review {
-        background: var(--inv-surface);
-        border-color: var(--inv-border);
-        color: var(--inv-text);
     }
 
     @yield('extra_styles')

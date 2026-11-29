@@ -24,6 +24,7 @@ import { DatePickerField } from '@/components/ui/DatePickerField';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import {
   type CreativeTemplate,
+  type CreativeTextStyle,
   extractInvitationError,
   extractTemplateVarKeys,
   fetchCreatives,
@@ -116,6 +117,7 @@ export function InvitationComposer({
   const [creativeLoading, setCreativeLoading] = useState(false);
   const [selectedCreativeId, setSelectedCreativeId] = useState<number | null>(null);
   const [artworkRevision, setArtworkRevision] = useState<string>();
+  const [artworkStyles, setArtworkStyles] = useState<Record<string, CreativeTextStyle>>();
   const [preparedEditorOpen, setPreparedEditorOpen] = useState(false);
   const [appliedArtworkImage, setAppliedArtworkImage] = useState<string>();
   const [tempCreativeId, setTempCreativeId] = useState<number | null>(null);
@@ -157,6 +159,7 @@ export function InvitationComposer({
     setPreparedEditorOpen(false);
     setAppliedArtworkImage(undefined);
     setArtworkRevision(undefined);
+    setArtworkStyles(undefined);
   }, []);
 
   const applyTemplate = (tpl: InvitationTemplate) => {
@@ -202,12 +205,13 @@ export function InvitationComposer({
   const invitationTemplate = templates.find((item) => item.key === templateKey);
   const invitationTypeName = invitationTemplate?.name;
 
-  const renderPreparedPreview = useCallback(async (values: Record<string, string>, signal: AbortSignal) => {
+  const renderPreparedPreview = useCallback(async (values: Record<string, string>, signal: AbortSignal, styles: Record<string, CreativeTextStyle>) => {
     const response = await previewCreativeArtwork({
       creative_id: selectedCreativeId ?? undefined,
       template_key: templateKey ?? undefined,
       template_vars: values,
       creative_edit_source: artworkRevision,
+      creative_text_styles: styles,
     }, signal);
     if (!response.success || !response.data?.artwork_image) {
       throw new Error(extractInvitationError(response));
@@ -359,6 +363,7 @@ export function InvitationComposer({
         title: title.trim() || undefined,
         creative_id: selectedCreativeId ?? undefined,
         creative_edit_source: artworkRevision,
+        creative_text_styles: artworkStyles,
         ...invitationTypography,
       });
       if (requestId !== previewRequestRef.current) return;
@@ -389,6 +394,7 @@ export function InvitationComposer({
       title: title.trim() || undefined,
       creative_id: selectedCreativeId ?? undefined,
       creative_edit_source: artworkRevision,
+      creative_text_styles: artworkStyles,
       ...invitationTypography,
     });
     if (requestId !== previewRequestRef.current) return;
@@ -485,6 +491,7 @@ export function InvitationComposer({
       title: title.trim() || null,
       creative_id: selectedCreativeId,
       creative_edit_source: artworkRevision,
+      creative_text_styles: artworkStyles,
       ...invitationTypography,
       body,
       template_key: templateKey,
@@ -1115,15 +1122,18 @@ export function InvitationComposer({
       {preparedEditorOpen && preparedImage && preparedCreative?.editable_text_fields ? (
         <PreparedArtworkEditor
           imageUrl={preparedImage}
+          cleanImageUrl={preparedCreative.editable_image_url}
           fields={preparedCreative.editable_text_fields}
           values={templateVars}
+          textStyles={artworkStyles}
           colors={colors}
           background={cardBg}
           border={border}
           renderPreview={renderPreparedPreview}
           onClose={() => setPreparedEditorOpen(false)}
-          onApply={(values, image) => {
+          onApply={(values, image, styles) => {
             setTemplateVars((current) => ({ ...current, ...values }));
+            setArtworkStyles(Object.keys(styles).length ? styles : undefined);
             setAppliedArtworkImage(image);
             setPreparedEditorOpen(false);
           }}

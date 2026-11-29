@@ -138,6 +138,7 @@ class CreativeTemplate extends Model
             'name' => $this->name,
             'image_url' => $this->image_url,
             'artwork_revision' => $this->artworkRevision(),
+            'editable_image_url' => $this->editableImageUrl(),
             'design_mode' => $this->designMode(),
             'variable_keys' => $this->variableKeys(),
             'editable_text_fields' => $this->editableTextFields(),
@@ -157,6 +158,12 @@ class CreativeTemplate extends Model
     public function hasPreparedArtwork(): bool
     {
         return in_array($this->designMode(), [self::MODE_ARTWORK, self::MODE_WEB_ARTWORK], true) && ! empty($this->editable_text);
+    }
+
+    public function editableImageUrl(): ?string
+    {
+        return $this->status === self::STATUS_APPROVED && $this->hasPreparedArtwork() && $this->editable_image_path
+            ? url('storage/'.$this->editable_image_path) : null;
     }
 
     public function canPrepareArtwork(): bool
@@ -190,7 +197,7 @@ class CreativeTemplate extends Model
         $fields = [];
         foreach ($this->editable_text ?? [] as $key => $box) {
             $fields[] = ['key' => $key, 'label' => $box['label'], 'default_text' => $box['text'] ?? '']
-                + array_intersect_key($box, array_flip(['x', 'y', 'width', 'height']));
+                + array_intersect_key($box, array_flip(['x', 'y', 'width', 'height', 'fontSize', 'fontFamily', 'alignment', 'bold', 'color']));
         }
 
         return $fields;

@@ -82,7 +82,7 @@
                 </div>
             </div>
 
-            @include('web-site.invitations.partials.creative-field-editor', ['hideTextFieldLabels' => true])
+            @include('web-site.invitations.partials.creative-field-editor')
 
             <div class="creative-editor-footer pt-2 border-t" style="border-color: var(--inv-border);">
                 <label class="flex items-center gap-2.5 text-sm inv-text-sec cursor-pointer">
@@ -96,7 +96,6 @@
                     <span>إرسال للمراجعة</span>
                 </button>
             </div>
-            @include('web-site.invitations.partials.creative-submission-review')
         </form>
 
         <section aria-labelledby="my-designs" class="space-y-3">

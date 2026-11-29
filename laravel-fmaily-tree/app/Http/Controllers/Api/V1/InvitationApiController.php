@@ -180,7 +180,7 @@ class InvitationApiController extends Controller
             'creative_id' => 'nullable|integer',
             'font_family' => 'nullable|string|in:amiri,tajawal',
             'font_weight' => 'nullable|string|in:regular,bold',
-        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/']);
+        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES);
 
         try {
             $background = $this->previewBackground($validated);
@@ -306,7 +306,7 @@ class InvitationApiController extends Controller
             'font_family' => 'nullable|string|in:amiri,tajawal',
             'font_weight' => 'nullable|string|in:regular,bold',
             'media' => 'nullable|file|max:16384',
-        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/']);
+        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES);
 
         try {
             $result = $this->dispatcher->send($this->person($request), [
@@ -327,6 +327,7 @@ class InvitationApiController extends Controller
                 'background_id' => $validated['background_id'] ?? null,
                 'creative_id' => $validated['creative_id'] ?? null,
                 'creative_edit_source' => $validated['creative_edit_source'] ?? null,
+                'creative_text_styles' => $validated['creative_text_styles'] ?? [],
                 'font_family' => $validated['font_family'] ?? null,
                 'font_weight' => $validated['font_weight'] ?? null,
                 'media' => $request->file('media'),

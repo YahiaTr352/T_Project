@@ -111,17 +111,25 @@ class InvitationCardRenderer
         ]);
     }
 
-    public function renderEditableArtwork(CreativeTemplate $template, array $values = [], bool $inlinePreview = false, ?GdImage $cleaned = null): ?string
+    public function renderEditableArtwork(CreativeTemplate $template, array $values = [], bool $inlinePreview = false, ?GdImage $cleaned = null, array $styles = []): ?string
     {
         $nativePng = $template->designMode() === CreativeTemplate::MODE_WEB_ARTWORK;
         $text = [];
         $editedRegions = [];
-        foreach ($template->editable_text as $key => $box) {
+        $layout = $template->editable_text;
+        foreach ($layout as $key => $box) {
+            $style = array_filter($styles[$key] ?? [], fn ($value, $property) => $value != ($box[$property] ?? null), ARRAY_FILTER_USE_BOTH);
+            if ($style) {
+                $layout[$key] = $style + $box;
+                if (isset($style['fontSize'])) {
+                    $layout[$key]['wrap'] = true;
+                }
+            }
             $replacement = trim((string) ($values[$key] ?? ''));
             if ($template->designMode() === CreativeTemplate::MODE_ARTWORK) {
-                if (array_key_exists($key, $values) && $replacement !== $box['text']) {
+                if ($style || (array_key_exists($key, $values) && $replacement !== $box['text'])) {
                     $editedRegions[$key] = $box;
-                    $text[$key] = $replacement;
+                    $text[$key] = array_key_exists($key, $values) ? $replacement : $box['text'];
                 }
             } elseif (isset($box['text']) || $replacement !== '') {
                 $editedRegions[$key] = $box;
@@ -132,7 +140,7 @@ class InvitationCardRenderer
 
         $typography = [
             'invitation_type' => $template->invitation_type,
-            'text_layout' => $template->editable_text,
+            'text_layout' => $layout,
             'template_vars' => $text,
             'font_family' => 'tajawal',
             'allow_empty_layout' => true,
@@ -527,13 +535,20 @@ class InvitationCardRenderer
         $right = (int) floor($width * ($box['x'] + $box['width']) / 100) - 1;
         $top = (int) ceil($height * $box['y'] / 100);
         $bottom = (int) floor($height * ($box['y'] + $box['height']) / 100) - 1;
-        $size = max(1, min($width, $height) * $box['fontSize'] / 100 * .75);
+        $size = max(.75, min($width, $height) * $box['fontSize'] / 100 * .75);
         $lines = preg_split('/\R/u', trim($text));
+        $wrap = $box['wrap'] ?? false;
+        if ($wrap) {
+            $lines = array_merge(...array_map(
+                fn (string $line) => $line === '' ? [''] : $this->wrap($font, $size, $line, $right - $left),
+                $lines,
+            ));
+        }
 
         // Use the same font metrics for every value so different letter heights don't shift the baseline.
         [, , $ascent, $descent] = $this->inkBounds($font, $size, $this->shape('أبجدية العربية'));
         $step = (int) ceil(max($size * 1.5, $descent - $ascent));
-        $originalLineCount = isset($box['text']) ? count(preg_split('/\R/u', trim($box['text']))) : count($lines);
+        $originalLineCount = ! $wrap && isset($box['text']) ? count(preg_split('/\R/u', trim($box['text']))) : count($lines);
         $baseline = (int) round(($top + $bottom - $ascent - $descent - ($originalLineCount - 1) * $step) / 2);
         foreach ($lines as $logical) {
             $line = $this->shape(trim($logical));
@@ -546,7 +561,7 @@ class InvitationCardRenderer
                 };
                 if ($x + $minX < $left || $x + $maxX > $right || $baseline + $minY < $top || $baseline + $maxY > $bottom) {
                     throw new InvitationException(
-                        'النص لا يتّسع في الحقل «'.$box['label'].'». استخدم نصًا أقصر.',
+                        'النص لا يتّسع في الحقل «'.$box['label'].'». صغّر الخط أو استخدم نصًا أقصر.',
                         'CREATIVE_TEXT_OVERFLOW', 422,
                     );
                 }
@@ -636,14 +651,14 @@ class InvitationCardRenderer
         return $this->glyphs()->utf8Glyphs($line, 500);
     }
 
-    protected function lineWidth(string $font, int $size, string $shapedLine): int
+    protected function lineWidth(string $font, float $size, string $shapedLine): int
     {
         $box = imagettfbbox($size, 0, $font, $shapedLine);
 
         return (int) (($box[2] ?? 0) - ($box[0] ?? 0));
     }
 
-    protected function wrap(string $font, int $size, string $text, float $maxWidth = self::MAX_WIDTH): array
+    protected function wrap(string $font, float $size, string $text, float $maxWidth = self::MAX_WIDTH): array
     {
         $out = [];
         foreach (explode("\n", $text) as $paragraph) {

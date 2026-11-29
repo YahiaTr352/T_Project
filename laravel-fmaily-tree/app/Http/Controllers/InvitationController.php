@@ -230,7 +230,7 @@ class InvitationController extends Controller
             'media' => 'nullable|file|max:16384',
             'svg_card' => 'nullable|'.CreativeSvgArtwork::PNG_RULES,
             'background_id' => 'nullable|integer',
-        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'], [], [
+        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES, [], [
             'channels' => 'قنوات الإرسال',
             'recipient_type' => 'نوع المستلمين',
             'person_ids' => 'الأشخاص',
@@ -262,6 +262,7 @@ class InvitationController extends Controller
                 'background_id' => $validated['background_id'] ?? null,
                 'creative_id' => $validated['creative_id'] ?? null,
                 'creative_edit_source' => $validated['creative_edit_source'] ?? null,
+                'creative_text_styles' => $validated['creative_text_styles'] ?? [],
             ] + self::TYPOGRAPHY);
         } catch (InvitationException $e) {
             return back()->withInput()->with('error', $e->getMessage());
@@ -507,7 +508,7 @@ class InvitationController extends Controller
             'background_id' => 'nullable|integer',
             'creative_id' => 'nullable|integer',
             'svg_card' => 'nullable|'.CreativeSvgArtwork::PNG_RULES,
-        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/']) + self::TYPOGRAPHY;
+        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES) + self::TYPOGRAPHY;
 
         try {
             $creative = $this->dispatcher->creativeFor($validated, allowWeb: true);

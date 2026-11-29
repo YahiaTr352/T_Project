@@ -166,6 +166,7 @@ export interface PreviewInvitationInput {
   background_id?: number;
   creative_id?: number;
   creative_edit_source?: string;
+  creative_text_styles?: Record<string, CreativeTextStyle>;
   body?: string;
   template_key?: string;
   template_vars?: Record<string, string>;
@@ -190,8 +191,9 @@ export type CreativeUploadField = CreativeArtworkEdit & {
   id: number; label: string; fontFamily: 'tajawal' | 'amiri'; fontSize: number; bold: boolean;
   alignment: 'right' | 'center' | 'left'; color: string;
 };
+export type CreativeTextStyle = Partial<Pick<CreativeUploadField, 'fontSize' | 'color'>>;
 export type CreativeTextField = { key: string; label: string; default_text: string }
-  & Partial<Pick<CreativeArtworkEdit, 'x' | 'y' | 'width' | 'height'>>;
+  & Partial<Pick<CreativeUploadField, 'x' | 'y' | 'width' | 'height' | 'fontSize' | 'color' | 'fontFamily' | 'alignment' | 'bold'>>;
 
 export interface CreativeTemplate {
   invitation_type?: string | null;
@@ -202,6 +204,7 @@ export interface CreativeTemplate {
   name?: string | null;
   image_url?: string | null;
   preview_image_url?: string | null;
+  editable_image_url?: string | null;
   artwork_revision?: string | null;
 }
 
@@ -253,6 +256,7 @@ export interface SendInvitationInput {
   background_id?: number | null;
   creative_id?: number | null;
   creative_edit_source?: string;
+  creative_text_styles?: Record<string, CreativeTextStyle>;
   body?: string;
   template_key?: string | null;
   template_vars?: Record<string, string>;
@@ -664,6 +668,10 @@ export async function sendInvitationWithMedia(
   if (input.background_id) form.append('background_id', String(input.background_id));
   if (input.creative_id) form.append('creative_id', String(input.creative_id));
   if (input.creative_edit_source) form.append('creative_edit_source', input.creative_edit_source);
+  Object.entries(input.creative_text_styles ?? {}).forEach(([key, style]) => {
+    if (style.fontSize !== undefined) form.append(`creative_text_styles[${key}][fontSize]`, String(style.fontSize));
+    if (style.color) form.append(`creative_text_styles[${key}][color]`, style.color);
+  });
   form.append('body', input.body ?? '');
   if (input.template_key) form.append('template_key', input.template_key);
   Object.entries(input.template_vars ?? {}).forEach(([k, v]) => form.append(`template_vars[${k}]`, v));
