@@ -556,6 +556,7 @@ export const lockScreenStyles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.15)',
   },
   biometricCopy: {
+    direction: 'rtl',
     flex: 1,
     gap: 3,
   },
@@ -563,14 +564,14 @@ export const lockScreenStyles = StyleSheet.create({
     color: '#FFFFFF',
     fontFamily: 'Tajawal-Bold',
     fontSize: 17,
-    textAlign: 'right',
+    textAlign: 'auto',
     writingDirection: 'rtl',
   },
   biometricHint: {
     color: '#E0F1E7',
     fontFamily: 'Tajawal-Regular',
     fontSize: 12,
-    textAlign: 'right',
+    textAlign: 'auto',
     writingDirection: 'rtl',
   },
   biometricDivider: {
@@ -585,6 +586,8 @@ export const lockScreenStyles = StyleSheet.create({
   biometricDividerLabel: {
     fontFamily: 'Tajawal-Medium',
     fontSize: 12,
+    textAlign: 'center',
+    writingDirection: 'rtl',
   },
   childModeCard: {
     flexDirection: 'row',
