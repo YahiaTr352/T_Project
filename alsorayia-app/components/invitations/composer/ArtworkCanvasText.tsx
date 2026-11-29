@@ -1,5 +1,6 @@
 import type { CreativeTextField, CreativeTextStyle } from '@/lib/api/invitations';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, TextInput } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 
 export function useArtworkStylePreview(active: boolean) {
@@ -10,7 +11,7 @@ export function useArtworkStylePreview(active: boolean) {
   return preview;
 }
 
-type ArtworkTextFormat = Pick<CreativeTextField, 'fontFamily' | 'bold' | 'alignment'>;
+export type ArtworkTextFormat = Pick<CreativeTextField, 'fontFamily' | 'bold' | 'alignment'>;
 
 export function artworkTextStyle(field: ArtworkTextFormat) {
   const fontFamily = field.fontFamily === 'amiri'
@@ -41,3 +42,35 @@ export function ArtworkCanvasText({ text, fontSize, color, shortSide, field, pre
     </Animated.Text>
   );
 }
+
+export function ArtworkCanvasInput({ field, text, fontSize, color, accent, label = 'النص', editable, onChangeText }: {
+  field: ArtworkTextFormat;
+  text: string;
+  fontSize: number;
+  color: string;
+  accent: string;
+  label?: string;
+  editable?: boolean;
+  onChangeText: (text: string) => void;
+}) {
+  const [contentHeight, setContentHeight] = useState(0);
+  const lineHeight = fontSize * 1.2;
+  return (
+    <TextInput
+      autoFocus allowFontScaling={false} multiline maxLength={255} editable={editable}
+      accessibilityLabel={label} value={text} onChangeText={onChangeText}
+      placeholder="النص" placeholderTextColor={color}
+      cursorColor={accent} selectionColor={accent} selectionHandleColor={accent} underlineColorAndroid="transparent"
+      onContentSizeChange={Platform.OS === 'android' ? undefined : ({ nativeEvent }) => {
+        setContentHeight(Math.ceil(nativeEvent.contentSize.height));
+      }}
+      style={[styles.input, artworkTextStyle(field), { fontSize, lineHeight, color,
+        height: Platform.OS === 'android' ? '100%' : Math.max(lineHeight, contentHeight),
+      }]}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  input: { width: '100%', maxHeight: '100%', padding: 0, textAlignVertical: 'center' },
+});

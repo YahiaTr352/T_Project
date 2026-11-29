@@ -15,20 +15,19 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   useColorScheme,
-  useWindowDimensions,
   View,
   type GestureResponderEvent,
   type ViewProps,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArtworkCanvasText, artworkTextStyle, useArtworkStylePreview } from './ArtworkCanvasText';
-import { ArtworkEditorDock, ArtworkEditorHeader, type ArtworkEditorTool } from './ArtworkEditorDock';
+import { ArtworkCanvasInput, ArtworkCanvasText, useArtworkStylePreview } from './ArtworkCanvasText';
+import { ArtworkEditorDock, ArtworkEditorHeader, ArtworkFieldChip, ArtworkTypographyOptions, artworkEditorTools, type ArtworkEditorTool } from './ArtworkEditorDock';
 import { ArtworkFontSizeControl } from './ArtworkFontSizeControl';
 import { CreativeColorPicker } from './CreativeColorPicker';
 import { growArtworkField, type ArtworkRegion } from './artworkFieldSize';
+import { useArtworkCanvasViewport } from './useArtworkCanvasViewport';
 
 type Region = ArtworkRegion;
 type Point = Pick<Region, 'x' | 'y'>;
@@ -41,58 +40,9 @@ const maxFields = 12;
 const defaultFieldRegion = { x: 32, y: 44, width: 36, height: 12 };
 const selectionToolbarWidth = 166;
 const selectionToolbarHeight = 44;
-const fonts = [['tajawal', 'تجوال'], ['amiri', 'أميري']] as const;
-const alignments = [['right', 'يمين'], ['center', 'وسط'], ['left', 'يسار']] as const;
-const uploadTools = ['text', 'font', 'format', 'size', 'color'] as const;
 // Android aligns its native paragraph to the start of the explicit RTL direction.
 const arabicTextAlign = Platform.OS === 'android' ? 'auto' : 'right';
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-
-function FieldChip({ label, onPress, palette, active = false, disabled = false }: {
-  label: string;
-  onPress: () => void;
-  palette: ReturnType<typeof getInvitationPalette>;
-  active?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: active, disabled }} disabled={disabled} onPress={onPress}
-      style={[styles.chip, {
-        borderColor: active ? palette.primary : palette.border,
-        backgroundColor: active ? palette.pillBg : palette.surface,
-        opacity: disabled ? 0.5 : 1,
-      }]}>
-      <ThemedText style={[styles.label, { color: active ? palette.pillText : palette.text }]}>{label}</ThemedText>
-    </Pressable>
-  );
-}
-
-type InlineTextProps = {
-  field: CreativeUploadField;
-  fontSize: number;
-  accent: string;
-  onChangeText: (text: string) => void;
-  editable: boolean;
-};
-
-function InlineArtworkInput({ field, fontSize, accent, onChangeText, editable }: InlineTextProps) {
-  const [contentHeight, setContentHeight] = useState(0);
-  const lineHeight = fontSize * 1.2;
-  return (
-    <TextInput
-      autoFocus allowFontScaling={false} multiline maxLength={255} editable={editable}
-      accessibilityLabel="النص" value={field.text} onChangeText={onChangeText}
-      placeholder="النص" placeholderTextColor={field.color}
-      cursorColor={accent} selectionColor={accent} selectionHandleColor={accent} underlineColorAndroid="transparent"
-      onContentSizeChange={Platform.OS === 'android' ? undefined : ({ nativeEvent }) => {
-        setContentHeight(Math.ceil(nativeEvent.contentSize.height));
-      }}
-      style={[styles.inlineText, artworkTextStyle(field), { fontSize, lineHeight, color: field.color,
-        height: Platform.OS === 'android' ? '100%' : Math.max(lineHeight, contentHeight),
-      }]}
-    />
-  );
-}
 
 function MovingField({ field, preview, stylePreview, sizeBaseline, neighbours, canvasWidth, canvasHeight, textInput, style, children, ...props }: ViewProps & {
   field: CreativeUploadField;
@@ -102,7 +52,7 @@ function MovingField({ field, preview, stylePreview, sizeBaseline, neighbours, c
   neighbours?: readonly Region[];
   canvasWidth: number;
   canvasHeight: number;
-  textInput?: Pick<InlineTextProps, 'accent' | 'onChangeText' | 'editable'>;
+  textInput?: { accent: string; onChangeText: (text: string) => void; editable: boolean };
 }) {
   const { id, x, y, width, height, fontSize } = field;
   const animated = useAnimatedStyle(() => {
@@ -126,7 +76,7 @@ function MovingField({ field, preview, stylePreview, sizeBaseline, neighbours, c
     <Animated.View {...props} style={[style, { left: `${x}%`, top: `${y}%` }, animated]}>
       <View pointerEvents={textInput ? 'auto' : 'none'} style={styles.fieldPreview}>
         {textInput ? (
-          <InlineArtworkInput {...textInput} field={field} fontSize={shortSide * fontSize / 100} />
+          <ArtworkCanvasInput {...textInput} field={field} text={field.text} color={field.color} fontSize={shortSide * fontSize / 100} />
         ) : (
           <ArtworkCanvasText field={field} text={field.text || field.label || 'النص'}
             shortSide={shortSide} fontSize={fontSize} color={field.color} preview={stylePreview} />
@@ -147,7 +97,6 @@ interface Props {
 }
 
 export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApply, renderPreview }: Props) {
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { openImage, closeImage, isImageOpen, imageViewer } = useInvitationImagePreview(true);
   const isDark = useColorScheme() === 'dark';
@@ -158,8 +107,6 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
   const [selected, setSelected] = useState(initial?.fields[0]?.id);
   const [tool, setTool] = useState<ArtworkEditorTool>();
   const [sizeBaseline, setSizeBaseline] = useState<CreativeUploadField>();
-  const [canvasSpace, setCanvasSpace] = useState<{ width: number; height: number }>();
-  const [editingCanvasHeight, setEditingCanvasHeight] = useState<number>();
   const [target, setTarget] = useState<number>();
   const [drawing, setDrawing] = useState(false);
   const [preview, setPreview] = useState(initial);
@@ -182,32 +129,21 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
   }, [draggedId, dragPreview]);
   const start = useRef<Point | null>(null);
   const drag = useRef<FieldDrag | null>(null);
-  const canvasScroll = useRef<ScrollView>(null);
   const saving = useRef(false);
   const nextId = useRef(Math.max(0, ...fields.map((field) => field.id)) + 1);
   const current = fields.find((field) => field.id === selected);
   const selectedSizeBaseline = sizeBaseline && sizeBaseline.id === selected ? sizeBaseline : current;
   const neighbours = current ? fields.filter(({ id }) => id !== selected)
     .map(({ x, y, width, height }) => ({ x, y, width, height })) : [];
-  const ratio = dimensions ? dimensions.width / dimensions.height : null;
-  const viewportHeight = canvasSpace?.height ?? screenHeight * 0.55;
-  const width = Math.max(1, Math.min(540, canvasSpace?.width ?? screenWidth - 32,
-    ratio ? (editingCanvasHeight ?? viewportHeight) * ratio : Infinity));
-  const height = ratio ? width / ratio : 150;
   const editingFieldCenter = current && tool === 'text' ? current.y + current.height / 2 : undefined;
-  useEffect(() => {
-    if (editingFieldCenter !== undefined && height > viewportHeight) {
-      const y = clamp(editingFieldCenter * height / 100 - viewportHeight / 2, 0, height - viewportHeight);
-      canvasScroll.current?.scrollTo({ y, animated: false });
-    }
-  }, [editingFieldCenter, height, viewportHeight]);
+  const { width, height, scrollRef, scrollEnabled, onLayout, holdScale, releaseScale } = useArtworkCanvasViewport(dimensions, editingFieldCenter);
   useEffect(() => {
     const hide = Keyboard.addListener('keyboardDidHide', () => {
-      setEditingCanvasHeight(undefined);
+      releaseScale();
       setTool((current) => current === 'text' ? undefined : current);
     });
     return () => hide.remove();
-  }, []);
+  }, [releaseScale]);
   const artworkImage = useMemo(() => (
     <Image source={{ uri: imageUri }} accessibilityLabel="صورة التصميم الأصلية" style={StyleSheet.absoluteFill}
       contentFit="contain" transition={0}
@@ -255,9 +191,9 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
   const stopDrawing = () => { start.current = null; setDrawing(false); };
   const selectTool = (next?: ArtworkEditorTool) => {
     if (next === 'text') {
-      setEditingCanvasHeight((previous) => previous ?? height);
+      holdScale();
     } else if (tool === 'text') {
-      if (!Keyboard.isVisible()) setEditingCanvasHeight(undefined);
+      if (!Keyboard.isVisible()) releaseScale();
       Keyboard.dismiss();
     }
     setAdjustingStyle(false);
@@ -412,15 +348,15 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
         <View style={[styles.workspace, { backgroundColor: palette.surfaceAlt }]}>
           <View style={styles.workspaceActions}>
             {target === undefined
-              ? <FieldChip label="إضافة حقل" palette={palette} onPress={addField}
+              ? <ArtworkFieldChip label="إضافة حقل" palette={palette} onPress={addField}
                   disabled={!dimensions || sourceError || fields.length >= maxFields || interactionLocked} />
-              : <FieldChip label="إلغاء التحديد" palette={palette} active
+              : <ArtworkFieldChip label="إلغاء التحديد" palette={palette} active
                   onPress={() => { setDrawing(false); setTarget(undefined); }} />}
             {(fields.length > 1 || (fields.length === 1 && !current)) && target === undefined ? (
               <ScrollView horizontal keyboardShouldPersistTaps="handled" style={styles.fieldList}
                 contentContainerStyle={styles.fieldListContent} showsHorizontalScrollIndicator={false}>
                 {fields.map((field, index) => (
-                  <FieldChip key={field.id} label={field.label || `حقل ${index + 1}`} palette={palette}
+                  <ArtworkFieldChip key={field.id} label={field.label || `حقل ${index + 1}`} palette={palette}
                     active={selected === field.id} disabled={interactionLocked} onPress={() => editField(field)} />
                 ))}
               </ScrollView>
@@ -431,13 +367,9 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
               اضغط على الموقع أو اسحب لتحديد مساحة الحقل.
             </ThemedText>
           ) : null}
-          <ScrollView ref={canvasScroll} testID="creative-upload-viewport" style={styles.canvas}
-            contentContainerStyle={styles.canvasContent} scrollEnabled={editingCanvasHeight !== undefined && height > viewportHeight}
-            keyboardShouldPersistTaps="always" removeClippedSubviews={false}
-            onLayout={({ nativeEvent }) => {
-              const { width, height } = nativeEvent.layout;
-              setCanvasSpace((previous) => previous?.width === width && previous.height === height ? previous : { width, height });
-            }}>
+          <ScrollView ref={scrollRef} testID="creative-upload-viewport" style={styles.canvas}
+            contentContainerStyle={styles.canvasContent} scrollEnabled={scrollEnabled} onLayout={onLayout}
+            keyboardShouldPersistTaps="always" removeClippedSubviews={false}>
             <View
               testID="creative-upload-stage"
               style={[styles.stage, { width, height, backgroundColor: palette.surface, borderColor: palette.border }]}
@@ -533,20 +465,15 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
           ) : null}
         </View>
         {tool !== 'text' && <ArtworkEditorDock
-          tools={uploadTools}
+          tools={artworkEditorTools}
           active={current && target === undefined ? tool : undefined}
           palette={palette}
           bottomInset={insets.bottom}
           disabled={!current || !dimensions || sourceError || target !== undefined || interactionLocked}
           scrollEnabled={!adjustingStyle}
           onSelect={selectTool}>
-          {current && tool === 'font' ? (
-            <View style={styles.row}>
-              {fonts.map(([fontFamily, label]) => (
-                <FieldChip key={fontFamily} label={label} palette={palette} active={current.fontFamily === fontFamily}
-                  disabled={interactionLocked} onPress={() => update({ fontFamily })} />
-              ))}
-            </View>
+          {current && (tool === 'font' || tool === 'format') ? (
+            <ArtworkTypographyOptions tool={tool} field={current} palette={palette} disabled={interactionLocked} onChange={update} />
           ) : null}
           {current && tool === 'size' ? (
             <ArtworkFontSizeControl
@@ -559,16 +486,6 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
               onPreview={(pixels) => stylePreview.set({ fontSize: pixels / shortSide * 100 })}
               onSlidingChange={setAdjustingStyle}
             />
-          ) : null}
-          {current && tool === 'format' ? (
-            <View style={styles.row}>
-              <FieldChip label="عريض" palette={palette} active={current.bold} disabled={interactionLocked}
-                onPress={() => update({ bold: !current.bold })} />
-              {alignments.map(([alignment, label]) => (
-                <FieldChip key={alignment} label={label} palette={palette} active={current.alignment === alignment}
-                  disabled={interactionLocked} onPress={() => update({ alignment })} />
-              ))}
-            </View>
           ) : null}
           {current && tool === 'color' ? (
             <CreativeColorPicker
@@ -595,7 +512,6 @@ const styles = StyleSheet.create({
   fieldList: { flex: 1 },
   fieldListContent: { gap: 6 },
   text: { fontFamily: 'Tajawal-Medium', fontSize: 14, lineHeight: 21, textAlign: arabicTextAlign, writingDirection: 'rtl' },
-  label: { fontFamily: 'Tajawal-Bold', fontSize: 14, lineHeight: 21, textAlign: arabicTextAlign, writingDirection: 'rtl' },
   canvas: { flex: 1, minHeight: 0 },
   canvasContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center' },
   stage: { alignSelf: 'center', position: 'relative', overflow: 'hidden', borderRadius: 14, borderWidth: 1, direction: 'ltr' },
@@ -608,7 +524,4 @@ const styles = StyleSheet.create({
   selectionActions: { alignSelf: 'center', width: selectionToolbarWidth, minHeight: selectionToolbarHeight, flexDirection: 'row', gap: 4, borderWidth: 1, borderRadius: 15, paddingHorizontal: 4 },
   selectionAction: { flex: 1, minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   actionText: { fontFamily: 'Tajawal-Bold', fontSize: 13, lineHeight: 19 },
-  row: { direction: 'rtl', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  chip: { minHeight: 42, borderWidth: 1, borderRadius: 14, paddingHorizontal: 13, justifyContent: 'center' },
-  inlineText: { width: '100%', maxHeight: '100%', padding: 0, textAlignVertical: 'center' },
 });

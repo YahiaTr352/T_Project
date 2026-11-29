@@ -42,7 +42,7 @@
                 @foreach ([
                     'text' => ['تحرير', 'fa-pen-to-square'], 'font' => ['الخط', 'fa-font'],
                     'format' => ['تنسيق', 'fa-align-center'], 'size' => ['الحجم', 'fa-text-height'],
-                    'color' => ['اللون', 'fa-palette'], 'position' => ['الموضع', 'fa-arrows-up-down-left-right'],
+                    'color' => ['اللون', 'fa-palette'],
                 ] as $tool => [$caption, $icon])
                     <button type="button" disabled data-creative-tool="{{ $tool }}" aria-pressed="false"
                         @if($tool !== 'text') aria-controls="creative-tool-{{ $tool }}" @endif>
@@ -57,28 +57,32 @@
                 </div>
                 <div id="creative-tool-size" data-creative-panel="size" hidden>
                     <div class="creative-editor-size-row">
-                        <button type="button" class="creative-editor-button" data-font-size-step="-1" aria-label="تصغير حجم الخط">−</button>
                         <div class="creative-editor-size-entry">
                             <button type="button" class="creative-editor-button" data-font-size-step="1" aria-label="تكبير حجم الخط">+</button>
                             <input id="creativeFontSize" data-field-property="fontPixels" type="number" min="1" step="1" inputmode="numeric" aria-label="حجم الخط بالبكسل">
+                            <button type="button" class="creative-editor-button" data-font-size-step="-1" aria-label="تصغير حجم الخط">−</button>
                         </div>
+                        <input id="creativeFontSizeRange" type="range" min="1" step="any" dir="rtl" aria-label="تغيير حجم الخط">
                     </div>
-                    <input id="creativeFontSizeRange" type="range" min="1" step="any" aria-label="تغيير حجم الخط">
                 </div>
                 <div id="creative-tool-format" data-creative-panel="format" hidden>
                     <label>المحاذاة <select data-field-property="alignment"><option value="center">وسط</option><option value="right">يمين</option><option value="left">يسار</option></select></label>
                     <label class="creative-editor-check"><input type="checkbox" data-field-property="bold"> خط عريض</label>
                 </div>
                 <div id="creative-tool-color" data-creative-panel="color" hidden>
-                    <label>لون الخط <input data-field-property="color" type="color"></label>
-                </div>
-                <div id="creative-tool-position" data-creative-panel="position" hidden>
-                    <div class="creative-editor-settings-grid">
-                        <label>من اليسار (%) <input data-field-property="x" type="number" min="0" max="99" step="any"></label>
-                        <label>من الأعلى (%) <input data-field-property="y" type="number" min="0" max="99" step="any"></label>
-                        <label>العرض (%) <input data-field-property="width" type="number" min="1" max="100" step="any"></label>
-                        <label>الارتفاع (%) <input data-field-property="height" type="number" min="1" max="100" step="any"></label>
+                    <div class="creative-editor-swatches" role="group" aria-label="ألوان الخط الجاهزة">
+                        @foreach ([
+                            'أبيض' => '#ffffff', 'رمادي' => '#8b929c', 'أسود' => '#111827', 'بيج' => '#f8dfba',
+                            'أحمر' => '#e63946', 'برتقالي' => '#f2994a', 'أصفر' => '#f2c94c', 'أخضر' => '#168451',
+                            'فيروزي' => '#19b8ae', 'أزرق' => '#2878dc', 'بنفسجي' => '#793bd1', 'وردي' => '#eb64a2',
+                        ] as $label => $color)
+                            <button type="button" class="creative-editor-swatch" data-color-swatch="{{ $color }}"
+                                aria-label="{{ $label }}" title="{{ $label }}" aria-pressed="false">
+                                <span style="background-color: {{ $color }}" aria-hidden="true"></span>
+                            </button>
+                        @endforeach
                     </div>
+                    <label>لون مخصّص <input data-field-property="color" type="color"></label>
                 </div>
                 <button id="creativeRemoveField" type="button" class="creative-editor-remove"><i class="fas fa-trash" aria-hidden="true"></i> حذف الحقل</button>
             </fieldset>

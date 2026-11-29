@@ -121,7 +121,7 @@ class InvitationCardRenderer
             $style = array_filter($styles[$key] ?? [], fn ($value, $property) => $value != ($box[$property] ?? null), ARRAY_FILTER_USE_BOTH);
             if ($style) {
                 $layout[$key] = $style + $box;
-                if (isset($style['fontSize'])) {
+                if (isset($style['fontSize']) || isset($style['fontFamily']) || isset($style['bold'])) {
                     $layout[$key]['wrap'] = true;
                 }
             }

@@ -18,9 +18,12 @@ class InvitationDispatchService
 {
     public const CREATIVE_TEXT_STYLE_RULES = [
         'creative_text_styles' => 'nullable|array|max:12',
-        'creative_text_styles.*' => 'required|array:fontSize,color',
+        'creative_text_styles.*' => 'required|array:fontSize,color,fontFamily,alignment,bold',
         'creative_text_styles.*.fontSize' => 'sometimes|numeric|between:0.01,100',
         'creative_text_styles.*.color' => 'sometimes|string|regex:/^#[a-f0-9]{6}$/i',
+        'creative_text_styles.*.fontFamily' => 'sometimes|in:amiri,tajawal',
+        'creative_text_styles.*.alignment' => 'sometimes|in:left,center,right',
+        'creative_text_styles.*.bold' => 'sometimes|boolean',
     ];
 
     private const SELF_INVITATION_MESSAGE = 'لا يمكنك إرسال دعوة لنفسك.';

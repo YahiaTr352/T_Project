@@ -191,7 +191,7 @@ export type CreativeUploadField = CreativeArtworkEdit & {
   id: number; label: string; fontFamily: 'tajawal' | 'amiri'; fontSize: number; bold: boolean;
   alignment: 'right' | 'center' | 'left'; color: string;
 };
-export type CreativeTextStyle = Partial<Pick<CreativeUploadField, 'fontSize' | 'color'>>;
+export type CreativeTextStyle = Partial<Pick<CreativeUploadField, 'fontSize' | 'color' | 'fontFamily' | 'alignment' | 'bold'>>;
 export type CreativeTextField = { key: string; label: string; default_text: string }
   & Partial<Pick<CreativeUploadField, 'x' | 'y' | 'width' | 'height' | 'fontSize' | 'color' | 'fontFamily' | 'alignment' | 'bold'>>;
 
@@ -669,8 +669,9 @@ export async function sendInvitationWithMedia(
   if (input.creative_id) form.append('creative_id', String(input.creative_id));
   if (input.creative_edit_source) form.append('creative_edit_source', input.creative_edit_source);
   Object.entries(input.creative_text_styles ?? {}).forEach(([key, style]) => {
-    if (style.fontSize !== undefined) form.append(`creative_text_styles[${key}][fontSize]`, String(style.fontSize));
-    if (style.color) form.append(`creative_text_styles[${key}][color]`, style.color);
+    for (const [property, value] of Object.entries(style)) {
+      if (value !== undefined) form.append(`creative_text_styles[${key}][${property}]`, String(typeof value === 'boolean' ? Number(value) : value));
+    }
   });
   form.append('body', input.body ?? '');
   if (input.template_key) form.append('template_key', input.template_key);

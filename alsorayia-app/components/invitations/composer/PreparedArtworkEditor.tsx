@@ -4,7 +4,7 @@ import { ThemedText } from '@/components/themed-text';
 import type { ThemeColors } from '@/constants/theme';
 import { creativeArtworkSource, resolveCreativeArtworkUrl, type CreativeTextField, type CreativeTextStyle } from '@/lib/api/invitations';
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -15,14 +15,21 @@ import {
   StyleSheet,
   TextInput,
   useColorScheme,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArtworkCanvasText, useArtworkStylePreview } from './ArtworkCanvasText';
-import { ArtworkEditorDock, ArtworkEditorHeader, type ArtworkEditorTool } from './ArtworkEditorDock';
+import { ArtworkCanvasInput, ArtworkCanvasText, useArtworkStylePreview } from './ArtworkCanvasText';
+import { ArtworkEditorDock, ArtworkEditorHeader, ArtworkFieldChip, ArtworkTypographyOptions, artworkEditorTools, type ArtworkEditorTool } from './ArtworkEditorDock';
 import { ArtworkFontSizeControl } from './ArtworkFontSizeControl';
 import { CreativeColorPicker } from './CreativeColorPicker';
+import type { ArtworkRegion } from './artworkFieldSize';
+import { useArtworkCanvasViewport } from './useArtworkCanvasViewport';
+
+function hasArtworkRegion(field: CreativeTextField): field is CreativeTextField & ArtworkRegion {
+  return [field.x, field.y, field.width, field.height].every(Number.isFinite);
+}
+
+const textOnly = ['text'] as const;
 
 interface Props {
   imageUrl: string;
@@ -39,7 +46,6 @@ interface Props {
 }
 
 export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values, colors, textStyles, renderPreview, onApply, onClose }: Props) {
-  const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { openImage, closeImage, isImageOpen, imageViewer } = useInvitationImagePreview(true);
   const isDark = useColorScheme() === 'dark';
@@ -57,7 +63,6 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
   const [retry, setRetry] = useState(0);
   const [focusedField, setFocusedField] = useState<string | undefined>(fields[0]?.key);
   const [tool, setTool] = useState<ArtworkEditorTool>();
-  const [canvasSpace, setCanvasSpace] = useState<{ width: number; height: number }>();
   const [adjustingStyle, setAdjustingStyle] = useState(false);
   const stylePreview = useArtworkStylePreview(adjustingStyle);
   const dirty = fields.some((field) => draft[field.key].trim() !== field.default_text || draftStyles[field.key]);
@@ -66,37 +71,62 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
   const activeError = error?.key === previewKey ? error.message : undefined;
   const ready = !previewKey || Boolean(loadedFrame?.key === previewKey && !activeError);
   const canApply = ready && !adjustingStyle;
-  const ratio = dimensions ? dimensions.width / dimensions.height : undefined;
-  const width = Math.max(1, Math.min(540, canvasSpace?.width ?? window.width - 32,
-    ratio ? (canvasSpace?.height ?? window.height * 0.55) * ratio : Infinity));
-  const height = ratio ? width / ratio : 150;
   const shortSide = dimensions ? Math.min(dimensions.width, dimensions.height) : 1;
   const selected = fields.find((field) => field.key === focusedField);
-  const showFields = fields.length > 1 || fields.some((field) =>
-    !selected || field.x == null || field.y == null || field.width == null || field.height == null);
+  const inlineField = tool === 'text' && selected && dimensions && hasArtworkRegion(selected) ? selected : undefined;
+  const editingFieldCenter = inlineField ? inlineField.y + inlineField.height / 2 : undefined;
+  const { width, height, scrollRef, scrollEnabled, onLayout, holdScale, releaseScale } = useArtworkCanvasViewport(dimensions, editingFieldCenter);
+  const displayShortSide = Math.min(width, height);
+  const showFields = fields.length > 1 || !selected || !hasArtworkRegion(selected);
   const selectedFontSize = selected?.fontSize;
-  const canFormat = selectedFontSize != null && Boolean(dimensions);
-  const tools = canFormat ? ['text', 'size', 'color'] as const : ['text'] as const;
+  const canFormat = selectedFontSize != null && Number.isFinite(selectedFontSize);
+  const tools = selected && !canFormat ? textOnly : artworkEditorTools;
   const currentStyle = selected ? draftStyles[selected.key] : undefined;
-  const showLocalPreview = cleanReady && (adjustingStyle || Boolean(previewKey && previewKey !== loadedFrame?.key));
+  const showLocalPreview = cleanReady && (inlineField !== undefined || adjustingStyle || Boolean(previewKey && previewKey !== loadedFrame?.key));
+  const showPreviewStatus = activeError || (!ready && !showLocalPreview);
+  const originalPixels = Math.max(1, Math.round((selectedFontSize ?? 0) * shortSide / 100));
+  const openingPixels = Math.max(1, Math.round((selected ? textStyles?.[selected.key]?.fontSize ?? selectedFontSize ?? 0 : 0) * shortSide / 100));
+  const minimumPixels = Math.min(originalPixels, openingPixels, Math.max(1, Math.ceil(shortSide * 0.02)));
+  const originalSource = useMemo(() => creativeArtworkSource(resolveCreativeArtworkUrl(imageUrl)), [imageUrl]);
+  const cleanSource = useMemo(() => cleanImageUrl ? creativeArtworkSource(resolveCreativeArtworkUrl(cleanImageUrl)) : undefined, [cleanImageUrl]);
+
+  useEffect(() => {
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      releaseScale();
+      setTool((current) => current === 'text' ? undefined : current);
+    });
+    return () => hide.remove();
+  }, [releaseScale]);
 
   const selectTool = (next?: ArtworkEditorTool) => {
+    if (next === 'text' && selected && dimensions && hasArtworkRegion(selected)) {
+      holdScale();
+    } else if (tool === 'text' && next !== 'text') {
+      if (!Keyboard.isVisible()) releaseScale();
+      Keyboard.dismiss();
+    }
     setAdjustingStyle(false);
     setTool(next);
   };
 
-  const selectField = (field: CreativeTextField) => {
-    if (field.fontSize == null && tool !== 'text') selectTool();
+  const editField = (field: CreativeTextField) => {
+    if (dimensions && hasArtworkRegion(field)) holdScale();
     setFocusedField(field.key);
+    setAdjustingStyle(false);
+    setTool('text');
   };
 
   const updateStyle = (field: CreativeTextField, change: CreativeTextStyle) => {
     setDraftStyles((current) => {
       const next = { ...current };
       const style = { ...current[field.key], ...change };
-      if (style.fontSize === undefined || style.fontSize === field.fontSize) delete style.fontSize;
-      if (style.color === undefined || style.color === field.color) delete style.color;
-      if (Object.keys(style).length) next[field.key] = style;
+      for (const property of Object.keys(change) as (keyof CreativeTextStyle)[]) {
+        if (style[property] === undefined || style[property] === field[property]) delete style[property];
+      }
+      const properties = Object.keys(style) as (keyof CreativeTextStyle)[];
+      if (properties.length === Object.keys(current[field.key] ?? {}).length
+        && properties.every((property) => style[property] === current[field.key]?.[property])) return current;
+      if (properties.length) next[field.key] = style;
       else delete next[field.key];
       return next;
     });
@@ -135,121 +165,116 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
         style={{ flex: 1, backgroundColor: palette.bgGradient[0], paddingTop: Math.max(10, insets.top) }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ArtworkEditorHeader title="تعديل كتابة القالب" saveLabel="تطبيق التعديلات" disabled={!canApply}
+        <ArtworkEditorHeader saveLabel="تطبيق التعديلات" disabled={!canApply}
           palette={palette} onClose={onClose}
-          onSave={() => onApply(draft, previewKey ? loadedFrame?.uri : undefined, draftStyles)} />
+          onSave={() => {
+            Keyboard.dismiss();
+            onApply(draft, previewKey ? loadedFrame?.uri : undefined, draftStyles);
+          }} />
         <View style={[styles.workspace, { backgroundColor: palette.surfaceAlt }]}>
           {showFields ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
               style={styles.fields} contentContainerStyle={styles.fieldList}>
-              {fields.map((field) => {
-                const active = field.key === focusedField;
-                return (
-                  <Pressable key={field.key} accessibilityRole="button" accessibilityState={{ selected: active }}
-                    onPress={() => selectField(field)} style={[styles.fieldButton, {
-                      backgroundColor: active ? palette.pillBg : palette.surface,
-                      borderColor: active ? palette.pillBorder : palette.border,
-                    }]}>
-                    <ThemedText style={{ color: active ? palette.pillText : palette.text }}>{field.label}</ThemedText>
-                  </Pressable>
-                );
-              })}
+              {fields.map((field) => (
+                <ArtworkFieldChip key={field.key} label={field.label} palette={palette}
+                  active={field.key === focusedField} onPress={() => editField(field)} />
+              ))}
             </ScrollView>
           ) : null}
-          <View style={styles.canvas} onLayout={({ nativeEvent }) => setCanvasSpace(nativeEvent.layout)}>
-            <View style={[styles.stage, { width, height }]}>
+          <ScrollView ref={scrollRef} testID="prepared-artwork-viewport" style={styles.canvas} contentContainerStyle={styles.canvasContent}
+            scrollEnabled={scrollEnabled} onLayout={onLayout} keyboardShouldPersistTaps="always" removeClippedSubviews={false}>
+            <View testID="prepared-artwork-stage" style={[styles.stage, { width, height }]}>
               <Image
-                source={creativeArtworkSource(resolveCreativeArtworkUrl(imageUrl))}
+                source={originalSource}
                 style={StyleSheet.absoluteFill}
                 contentFit="contain"
+                transition={0}
                 accessibilityLabel="صورة القالب"
                 onLoad={({ source }) => {
-                  if (source.width > 0 && source.height > 0) setDimensions({ width: source.width, height: source.height });
+                  const { width, height } = source;
+                  if (width > 0 && height > 0) {
+                    setDimensions((previous) => previous?.width === width && previous.height === height ? previous : { width, height });
+                  }
                   setSourceError(false);
                 }}
                 onError={() => setSourceError(true)}
               />
-              {cleanImageUrl ? (
+              {cleanSource ? (
                 <Image
-                  source={creativeArtworkSource(resolveCreativeArtworkUrl(cleanImageUrl))}
+                  source={cleanSource}
+                  testID="prepared-artwork-clean-source"
                   style={[StyleSheet.absoluteFill, styles.hidden]}
                   onLoad={() => setCleanReady(true)}
                   onError={() => setCleanReady(false)}
                 />
               ) : null}
-              {showLocalPreview && cleanImageUrl ? fields.map((field) => {
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                {[loadedFrame, activeFrame === loadedFrame ? undefined : activeFrame].map((preview) => preview ? (
+                  <Image key={preview.key} source={{ uri: preview.uri }}
+                    style={[StyleSheet.absoluteFill, (preview !== loadedFrame || showLocalPreview || !previewKey) && styles.hidden]}
+                    contentFit="fill" transition={0}
+                    accessibilityLabel={preview === activeFrame ? 'معاينة الكتابة المعدّلة' : undefined}
+                    onLoad={() => { if (preview === activeFrame) setLoadedFrame(preview); }}
+                    onError={() => { if (preview === activeFrame) setError({ key: preview.key, message: 'تعذّر عرض المعاينة.' }); }} />
+                ) : null)}
+              </View>
+              {selected ? (
+                <Pressable testID="prepared-artwork-background" accessible={false} style={StyleSheet.absoluteFill} onPress={() => {
+                  selectTool();
+                  if (tool !== 'text') setFocusedField(undefined);
+                }} />
+              ) : null}
+              {dimensions ? fields.filter(hasArtworkRegion).map((field) => {
                 const { x, y, width: boxWidth, height: boxHeight } = field;
                 const style = draftStyles[field.key];
-                const fontSize = style?.fontSize ?? field.fontSize;
-                const adjustingField = adjustingStyle && field.key === focusedField;
-                if (x == null || y == null || boxWidth == null || boxHeight == null || fontSize == null
-                  || (!adjustingField && !style && draft[field.key].trim() === field.default_text)) return null;
+                const format = { ...field, ...style };
+                const fontSize = Math.max(100 / shortSide, format.fontSize ?? 5);
+                const color = format.color ?? '#ffffff';
+                const selectedField = field.key === focusedField;
+                const editing = field.key === inlineField?.key;
+                const adjustingField = adjustingStyle && selectedField;
+                const drawLocal = showLocalPreview && (adjustingField || style || draft[field.key].trim() !== field.default_text);
+                const position = { left: `${x}%`, top: `${y}%`, width: `${boxWidth}%`, height: `${boxHeight}%` } as const;
+                const border = { borderColor: selectedField ? palette.primary : 'transparent' };
                 return (
-                  <View key={field.key} pointerEvents="none" style={[styles.liveText, {
-                    left: `${x}%`, top: `${y}%`, width: `${boxWidth}%`, height: `${boxHeight}%`,
-                  }]}>
-                    <Image
-                      source={creativeArtworkSource(resolveCreativeArtworkUrl(cleanImageUrl))}
-                      style={{ position: 'absolute', width, height, left: -x * width / 100, top: -y * height / 100 }}
-                      contentFit="fill"
-                    />
-                    <ArtworkCanvasText field={field} text={draft[field.key]}
-                      shortSide={Math.min(width, height)} fontSize={fontSize} color={style?.color ?? field.color ?? '#ffffff'}
-                      preview={adjustingField ? stylePreview : undefined} />
+                  <View key={field.key} testID={`prepared-artwork-field-${field.key}`} pointerEvents="box-none"
+                    style={[styles.region, position, selectedField && styles.selectedRegion]}>
+                    {editing || drawLocal ? (
+                      <View pointerEvents={editing ? 'auto' : 'none'} style={[styles.liveText,
+                        editing && !cleanReady && { backgroundColor: palette.surfaceAlt }]}>
+                        {cleanSource && cleanReady ? <Image source={cleanSource}
+                          style={{ position: 'absolute', width, height, left: -x * width / 100, top: -y * height / 100 }}
+                          contentFit="fill" transition={0} /> : null}
+                        {editing ? (
+                          <ArtworkCanvasInput field={format} text={draft[field.key]} label={field.label}
+                            fontSize={displayShortSide * fontSize / 100} color={cleanReady ? color : palette.text} accent={palette.primary}
+                            onChangeText={(text) => setDraft((current) => ({ ...current, [field.key]: text }))} />
+                        ) : (
+                          <ArtworkCanvasText field={format} text={draft[field.key]} shortSide={displayShortSide}
+                            fontSize={fontSize} color={color} preview={adjustingField ? stylePreview : undefined} />
+                        )}
+                      </View>
+                    ) : null}
+                    {editing ? <View pointerEvents="none" style={[styles.hotspot, border]} /> : (
+                      <Pressable accessibilityRole="button" accessibilityLabel={`اختيار ${field.label}`}
+                        accessibilityState={{ selected: selectedField }} onPress={() => editField(field)}
+                        style={[styles.hotspot, border]} />
+                    )}
                   </View>
                 );
               }) : null}
-              {previewKey && !showLocalPreview && loadedFrame && loadedFrame !== activeFrame ? (
-                <Image source={{ uri: loadedFrame.uri }} style={StyleSheet.absoluteFill} contentFit="fill" />
-              ) : null}
-              {activeFrame ? (
-                <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-                  <Image
-                    key={activeFrame.key}
-                    source={{ uri: activeFrame.uri }}
-                    style={[StyleSheet.absoluteFill, (loadedFrame !== activeFrame || showLocalPreview) && styles.hidden]}
-                    contentFit="fill"
-                    accessibilityLabel="معاينة الكتابة المعدّلة"
-                    cachePolicy="none"
-                    onLoad={() => setLoadedFrame(activeFrame)}
-                    onError={() => setError({ key: activeFrame.key, message: 'تعذّر عرض المعاينة.' })}
-                  />
-                </View>
-              ) : null}
-              {selected ? (
-                <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => {
-                  Keyboard.dismiss();
-                  selectTool();
-                  setFocusedField(undefined);
-                }} />
-              ) : null}
-              {ratio ? fields.map((field) => field.x != null && field.y != null && field.width != null && field.height != null ? (
-                <Pressable
-                  key={field.key}
-                  accessibilityRole="button"
-                  accessibilityLabel={`اختيار ${field.label}`}
-                  accessibilityState={{ selected: focusedField === field.key }}
-                  onPress={() => selectField(field)}
-                  style={[styles.hotspot, {
-                    left: `${field.x}%`,
-                    top: `${field.y}%`,
-                    width: `${field.width}%`,
-                    height: `${field.height}%`,
-                    borderColor: focusedField === field.key ? palette.primary : 'transparent',
-                  }]}
-                />
-              ) : null) : null}
-              <InvitationImageExpandButton label="تكبير صورة القالب" disabled={sourceError} onPress={() => openImage({
-                ...creativeArtworkSource(loadedFrame?.key === previewKey ? loadedFrame.uri : resolveCreativeArtworkUrl(imageUrl)), title: 'صورة القالب',
-              })} />
+              <InvitationImageExpandButton label="تكبير صورة القالب" disabled={sourceError} onPress={() => {
+                if (tool === 'text') selectTool();
+                openImage({ ...creativeArtworkSource(loadedFrame?.key === previewKey ? loadedFrame.uri : originalSource.uri), title: 'صورة القالب' });
+              }} />
             </View>
-          </View>
+          </ScrollView>
           {sourceError ? (
             <ThemedText accessibilityLiveRegion="polite" style={[styles.rtl, { color: palette.dangerText }]}>
               تعذّر فتح صورة القالب.
             </ThemedText>
           ) : null}
-          {activeError || !ready ? (
+          {showPreviewStatus ? (
             <View style={styles.status}>
               <ThemedText accessibilityLiveRegion="polite"
                 style={[styles.rtl, { flex: 1, color: activeError ? palette.dangerText : palette.muted }]}>
@@ -268,8 +293,8 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
             </View>
           ) : null}
         </View>
-        <ArtworkEditorDock tools={tools} active={selected ? tool : undefined} palette={palette} bottomInset={insets.bottom}
-          disabled={!selected} scrollEnabled={!adjustingStyle} onSelect={selectTool}>
+        {!inlineField && <ArtworkEditorDock tools={tools} active={selected ? tool : undefined} palette={palette} bottomInset={insets.bottom}
+          disabled={!selected || !dimensions} scrollEnabled={!adjustingStyle} onSelect={selectTool}>
           {selected && tool === 'text' ? (
             <TextInput
               key={selected.key}
@@ -291,14 +316,19 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
               ]}
             />
           ) : null}
+          {selected && canFormat && (tool === 'font' || tool === 'format') ? (
+            <ArtworkTypographyOptions tool={tool} field={{ ...selected, ...currentStyle }} palette={palette}
+              onChange={(style) => updateStyle(selected, style)} />
+          ) : null}
           {selected && tool === 'size' && canFormat && selectedFontSize != null ? (
             <ArtworkFontSizeControl
               key={selected.key}
               pixels={Math.max(1, Math.round((currentStyle?.fontSize ?? selectedFontSize) * shortSide / 100))}
+              minimum={minimumPixels}
               maximum={shortSide}
               palette={palette}
               onChange={(pixels) => updateStyle(selected, {
-                fontSize: pixels === Math.max(1, Math.round(selectedFontSize * shortSide / 100))
+                fontSize: selectedFontSize > 0 && pixels === originalPixels
                   ? undefined : pixels / shortSide * 100,
               })}
               onPreview={(pixels) => stylePreview.set({ fontSize: pixels / shortSide * 100 })}
@@ -316,7 +346,7 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
               onInteractionChange={setAdjustingStyle}
             />
           ) : null}
-        </ArtworkEditorDock>
+        </ArtworkEditorDock>}
       </KeyboardAvoidingView>
       {imageViewer}
     </Modal>
@@ -325,14 +355,17 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
 
 const styles = StyleSheet.create({
   workspace: { flex: 1, minHeight: 0, padding: 12, gap: 6, direction: 'rtl' },
-  canvas: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
+  canvas: { flex: 1, minHeight: 0 },
+  canvasContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
   fields: { flexGrow: 0 },
   fieldList: { gap: 6 },
   fieldButton: { paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, minHeight: 38, justifyContent: 'center' },
   stage: { position: 'relative', direction: 'ltr', borderRadius: 14, overflow: 'hidden' },
   hidden: { opacity: 0 },
-  liveText: { position: 'absolute', overflow: 'hidden', justifyContent: 'center' },
-  hotspot: { position: 'absolute', borderWidth: 1.5 },
+  region: { position: 'absolute' },
+  selectedRegion: { zIndex: 1 },
+  liveText: { ...StyleSheet.absoluteFill, overflow: 'hidden', justifyContent: 'center' },
+  hotspot: { ...StyleSheet.absoluteFill, borderWidth: 1.5 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   input: { borderWidth: 1, borderRadius: 12, padding: 10, minHeight: 66, textAlignVertical: 'top', fontSize: 15, fontFamily: 'Tajawal-Medium' },
   rtl: { writingDirection: 'rtl', textAlign: 'right' },

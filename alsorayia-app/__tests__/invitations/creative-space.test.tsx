@@ -382,12 +382,20 @@ test('edits a prepared field and requires a rendered preview before applying', a
     onClose={jest.fn()} onApply={onApply} renderPreview={renderPreview} />);
 
   fireEvent(screen.getByLabelText('صورة القالب'), 'load', { source: { width: 600, height: 400 } });
+  const viewport = screen.getByTestId('prepared-artwork-viewport');
+  const layout = (height: number) => fireEvent(viewport, 'layout', { nativeEvent: { layout: { width: 360, height } } });
+  layout(300);
+  expect(screen.queryByRole('header', { name: 'تعديل كتابة القالب' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'إضافة حقل' })).toBeNull();
   const field = screen.getByRole('button', { name: 'اختيار اسم المدعو' });
-  expect(field).toHaveStyle({ left: '20%', top: '30%' });
+  expect(field).toHaveStyle({ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 });
+  const box = screen.getByTestId('prepared-artwork-field-creative_text_1');
+  expect(box).toHaveStyle({ left: '20%', top: '30%' });
   fireEvent.press(field);
-  expect(screen.queryByLabelText('اسم المدعو')).toBeNull();
-  fireEvent.press(screen.getByRole('tab', { name: 'تحرير النص' }));
-  const input = screen.getByLabelText('اسم المدعو');
+  const input = within(box).getByLabelText('اسم المدعو');
+  expect(screen.queryByTestId('artwork-editor-dock')).toBeNull();
+  layout(120);
+  expect(screen.getByTestId('prepared-artwork-stage')).toHaveStyle({ width: 360, height: 240 });
   expect(input).toHaveDisplayValue('أحمد محمد');
   fireEvent.changeText(input, 'اسم أطول من المساحة المحجوزة للحقل');
   expect(await screen.findByText('النص لا يتّسع في الحقل')).toBeOnTheScreen();
@@ -403,7 +411,7 @@ test('edits a prepared field and requires a rendered preview before applying', a
   expect(onApply).toHaveBeenCalledWith({ creative_text_1: 'سارة' }, uri, {});
 });
 
-test('previews the latest fractional size each frame and commits the rounded size on release', () => {
+test('increases the slider size toward the left and commits the latest rounded value on release', () => {
   jest.useFakeTimers();
   try {
     const onPreview = jest.fn();
@@ -412,16 +420,16 @@ test('previews the latest fractional size each frame and commits the rounded siz
       onPreview={onPreview} onChange={onChange} />);
     const slider = screen.getByTestId('creative-font-size-slider');
     fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 100 } } });
-    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 25 } });
-    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 25.2 } });
-    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 25.5 } });
+    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 75 } });
+    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 74.8 } });
+    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 74.5 } });
     expect(onPreview).toHaveBeenCalledTimes(1);
     act(() => jest.advanceTimersByTime(16));
     expect(onPreview).toHaveBeenCalledTimes(2);
     expect(onPreview.mock.lastCall?.[0]).toBeCloseTo(1 + .255 ** 2 * 599);
     expect(onChange).not.toHaveBeenCalled();
-    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 25.8 } });
-    fireEvent(slider, 'responderRelease', { nativeEvent: { locationX: 26 } });
+    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 74.2 } });
+    fireEvent(slider, 'responderRelease', { nativeEvent: { locationX: 100 } });
     act(() => jest.advanceTimersByTime(16));
     expect(onPreview).toHaveBeenCalledTimes(2);
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -445,12 +453,13 @@ test('enlarges the writing frame during the gesture and includes the final bound
   fireEvent.press(screen.getByRole('tab', { name: 'حجم الخط' }));
   const slider = screen.getByTestId('creative-font-size-slider');
   fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 100 } } });
-  fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 30 } });
+  fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 70 } });
   const frame = StyleSheet.flatten(screen.getByTestId('creative-upload-field-1').props.style);
   expect(parseFloat(frame.width)).toBeGreaterThan(20);
   expect(parseFloat(frame.height)).toBeGreaterThan(10);
   expect(renderPreview).not.toHaveBeenCalled();
-  fireEvent(slider, 'responderRelease', { nativeEvent: { locationX: 40 } });
+  fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 60 } });
+  fireEvent(slider, 'responderRelease');
   fireEvent.press(screen.getByRole('button', { name: 'حفظ المتغيّرات' }));
   const fields = [expect.objectContaining({ x: 0, y: 18.75, width: 65, height: 32.5, fontSize: 16.25 })];
   expect(renderPreview).toHaveBeenCalledWith(fields);
@@ -470,7 +479,7 @@ test('expands a text field around its alignment while respecting the canvas and 
   expect(Math.round(atEdge.x * 10000) + Math.round(atEdge.width * 10000)).toBe(1000000);
 });
 
-test('renders a prepared template on the server after releasing the size slider', async () => {
+test('commits prepared font changes after dragging and keeps a positive minimum when reducing size', async () => {
   jest.useFakeTimers();
   try {
     const renderPreview = jest.fn(async () => 'data:image/jpeg;base64,prepared');
@@ -483,14 +492,25 @@ test('renders a prepared template on the server after releasing the size slider'
     fireEvent.press(screen.getByRole('tab', { name: 'حجم الخط' }));
     const slider = screen.getByTestId('creative-font-size-slider');
     fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 100 } } });
-    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 40 } });
+    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 60 } });
     await act(async () => { jest.advanceTimersByTime(700); });
     expect(renderPreview).not.toHaveBeenCalled();
     fireEvent(slider, 'responderRelease');
     await act(async () => { jest.advanceTimersByTime(300); });
     expect(renderPreview).toHaveBeenCalledTimes(1);
     expect(renderPreview).toHaveBeenCalledWith({ creative_text_1: 'أحمد' }, expect.any(AbortSignal),
-      { creative_text_1: { fontSize: 16.25 } });
+      { creative_text_1: { fontSize: 17.75 } });
+    const size = () => screen.getByLabelText('حجم الخط بالبكسل');
+    expect(size()).toHaveDisplayValue('71');
+    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 99 } });
+    fireEvent(slider, 'responderRelease', { nativeEvent: { locationX: 0 } });
+    expect(size()).toHaveDisplayValue('8');
+    expect(screen.getByRole('button', { name: 'تصغير حجم الخط' })).toBeDisabled();
+    fireEvent.changeText(size(), '0');
+    expect(size()).toHaveDisplayValue('8');
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(renderPreview).toHaveBeenLastCalledWith({ creative_text_1: 'أحمد' }, expect.any(AbortSignal),
+      { creative_text_1: { fontSize: 2 } });
   } finally {
     jest.useRealTimers();
   }

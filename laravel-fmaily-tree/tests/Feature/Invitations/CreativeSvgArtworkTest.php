@@ -318,7 +318,9 @@ class CreativeSvgArtworkTest extends TestCase
             'channels' => ['push'], 'recipient_type' => 'persons', 'person_ids' => [$recipient->id],
         ];
         $unstyled = $this->postJson('/api/v1/invitations/preview-artwork', $payload)->assertOk()->json('data.artwork_image');
-        $payload['creative_text_styles'] = ['creative_text_1' => ['fontSize' => 7, 'color' => '#923acc']];
+        $payload['creative_text_styles'] = ['creative_text_1' => [
+            'fontSize' => 7, 'color' => '#923acc', 'fontFamily' => 'tajawal', 'bold' => true, 'alignment' => 'left',
+        ]];
         $rendered = $this->postJson('/api/v1/invitations/preview-artwork', $payload)->assertOk()->json('data.artwork_image');
         $this->assertStringStartsWith('data:image/png;base64,', $rendered);
         $this->assertNotSame($preview['design'], $rendered);

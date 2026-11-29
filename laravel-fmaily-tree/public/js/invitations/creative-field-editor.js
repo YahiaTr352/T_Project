@@ -25,6 +25,8 @@
     const sizeInput = byId('creativeFontSize');
     const sizeRange = byId('creativeFontSizeRange');
     const sizeSteps = Array.from(settings.querySelectorAll('[data-font-size-step]'));
+    const colorInput = settings.querySelector('[data-field-property="color"]');
+    const colorSwatches = Array.from(settings.querySelectorAll('[data-color-swatch]'));
     const fieldViews = new Map();
     let fileUrl;
     let fileReady = false;
@@ -211,6 +213,13 @@
         }
         sizeRange.value = active.fontPixels;
         syncSizeSteps();
+        syncColorSwatches();
+    }
+
+    function syncColorSwatches() {
+        for (const button of colorSwatches) {
+            button.setAttribute('aria-pressed', String(button.dataset.colorSwatch === active.color));
+        }
     }
 
     function showTool(tool) {
@@ -485,19 +494,16 @@
     settings.addEventListener('input', (event) => {
         const input = event.target;
         const key = input.dataset.fieldProperty;
-        if (!active || !key || (input.type === 'number' && input.value === '')) return;
-        const value = input.type === 'checkbox' ? input.checked : input.type === 'number' ? input.valueAsNumber : input.value;
-        if (key === 'fontPixels') {
+        if (!active || !key || submitting) return;
+        if (input === sizeInput) {
+            const value = sizeInput.valueAsNumber;
             if (!(value >= 1 && value <= Number(sizeInput.max))) return;
             sizeRange.value = value;
             updateFontSize(value);
             return;
         }
-        active[key] = value;
-        if (input.type === 'number') {
-            bounded(active);
-            if (activeTool === 'size') sizeBaseline = { ...active };
-        }
+        active[key] = input.type === 'checkbox' ? input.checked : input.value;
+        if (input === colorInput) syncColorSwatches();
         clearStatus();
         updateFieldView(active);
     });
@@ -522,8 +528,15 @@
             updateFontSize(pixels);
         });
     }
+    for (const button of colorSwatches) {
+        button.addEventListener('click', () => {
+            if (!active || submitting) return;
+            colorInput.value = button.dataset.colorSwatch;
+            colorInput.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    }
     settings.addEventListener('change', (event) => {
-        if (event.target.type === 'number') syncSettings();
+        if (event.target === sizeInput) syncSettings();
     });
     byId('creativeRemoveField').addEventListener('click', () => {
         showTool(null);
