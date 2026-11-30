@@ -10,6 +10,7 @@ use App\Services\FaceRecognitionServiceInterface;
 use App\Services\UltramsgService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Mockery;
 use Tests\TestCase;
 
@@ -83,8 +84,10 @@ class ChildAuthTest extends TestCase
             'value' => '0551112233',
         ]);
 
+        $livingPerson = Person::factory()->state(['death_date' => null]);
+
         // طفل 7 سنوات (مؤهل)
-        $childYoung = Person::factory()->create([
+        $childYoung = $livingPerson->create([
             'first_name' => 'أحمد',
             'last_name' => 'الغامدي',
             'parent_id' => $father->id,
@@ -92,7 +95,7 @@ class ChildAuthTest extends TestCase
         ]);
 
         // ابن 15 سنة (مؤهل الآن)
-        $teenager = Person::factory()->create([
+        $teenager = $livingPerson->create([
             'first_name' => 'خالد',
             'last_name' => 'الغامدي',
             'parent_id' => $father->id,
@@ -100,7 +103,7 @@ class ChildAuthTest extends TestCase
         ]);
 
         // ابن 17 سنة (غير مؤهل)
-        $older = Person::factory()->create([
+        $older = $livingPerson->create([
             'first_name' => 'سلطان',
             'last_name' => 'الغامدي',
             'parent_id' => $father->id,
@@ -108,7 +111,7 @@ class ChildAuthTest extends TestCase
         ]);
 
         // ابن بدون تاريخ ميلاد (غير مؤهل)
-        $noDob = Person::factory()->create([
+        $noDob = $livingPerson->create([
             'first_name' => 'فيصل',
             'last_name' => 'الغامدي',
             'parent_id' => $father->id,
@@ -291,18 +294,19 @@ class ChildAuthTest extends TestCase
             ->assertJsonPath('data.person.id', $child->id);
     }
 
-    public function test_standard_whatsapp_send_otp_redirects_to_parent_when_child_enters_phone()
+    public function test_child_can_sign_in_with_own_whatsapp_when_guardian_has_no_whatsapp()
     {
-        $this->mockUltramsgService(true);
+        Http::preventStrayRequests();
+        $this->mock(UltramsgService::class, function ($mock) {
+            $mock->shouldReceive('sendText')
+                ->once()
+                ->with('+966558887777', Mockery::type('string'))
+                ->andReturn(['success' => true, 'id' => 'msg_test_child_own_whatsapp']);
+        });
 
         $father = Person::factory()->create([
             'first_name' => 'عبدالعزيز',
             'last_name' => 'الغامدي',
-        ]);
-        PersonContactAccount::create([
-            'person_id' => $father->id,
-            'type' => 'whatsapp',
-            'value' => '0550001111',
         ]);
 
         // ابن 14 سنة (طفل)
@@ -311,6 +315,7 @@ class ChildAuthTest extends TestCase
             'last_name' => 'الغامدي',
             'parent_id' => $father->id,
             'birth_date' => now()->subYears(14)->format('Y-m-d'),
+            'death_date' => null,
         ]);
         PersonContactAccount::create([
             'person_id' => $child->id,
@@ -325,9 +330,9 @@ class ChildAuthTest extends TestCase
 
         $sendRes->assertStatus(200)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.is_child', true)
-            ->assertJsonPath('data.guardian_relation', 'الأب')
-            ->assertJsonPath('data.child_name', 'بدر');
+            ->assertJsonPath('data.otp_delivered', true)
+            ->assertJsonPath('data.is_child', false)
+            ->assertJsonPath('data.guardian_relation', null);
 
         // استخراج الكود من الكاش وتأكيده
         $normPhone = '+966558887777';
@@ -348,7 +353,8 @@ class ChildAuthTest extends TestCase
         $verifyRes->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.is_child', true)
-            ->assertJsonPath('data.person.id', $child->id);
+            ->assertJsonPath('data.person.id', $child->id)
+            ->assertJsonPath('data.person.is_child', true);
 
         $this->assertDatabaseHas('person_trusted_devices', [
             'person_id' => $child->id,

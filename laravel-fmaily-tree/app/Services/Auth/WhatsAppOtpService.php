@@ -98,8 +98,10 @@ class WhatsAppOtpService
      */
     public function sendOtp(string $rawPhone): array
     {
-        // 1. التحويل التلقائي الذكي: إذا كان الرقم يخص ابناً/ابنة (15 سنة فأقل) مسجلاً كـ whatsapp أو phone
-        $candidateChild = $this->whatsappLookup->findPersonByWhatsappOrPhone($rawPhone);
+        $lookup = $this->whatsappLookup->resolveForLogin($rawPhone);
+
+        // استخدام واتساب ولي الأمر عند إدخال رقم طفل مسجل كهاتف فقط.
+        $candidateChild = $lookup['ok'] ? null : $this->whatsappLookup->findPersonByPhone($rawPhone);
         if ($candidateChild && $candidateChild->isChild()) {
             $guardianInfo = $candidateChild->resolveGuardianWithWhatsapp();
 
@@ -166,9 +168,6 @@ class WhatsAppOtpService
             ];
         }
 
-        // 2. التدفق المعتاد للبالغين
-        $lookup = $this->whatsappLookup->resolveForLogin($rawPhone);
-
         if (!$lookup['ok']) {
             return [
                 'success' => false,
@@ -177,8 +176,9 @@ class WhatsAppOtpService
             ];
         }
 
+        $person = $lookup['person'];
         $phone = $this->normalizePhone($rawPhone);
-        $reviewCode = $this->appReviewCodeFor($lookup['person'], $phone);
+        $reviewCode = $this->appReviewCodeFor($person, $phone);
         $code = $reviewCode ?? self::generateOtpCode();
         $cacheKey = 'whatsapp_otp:' . md5($phone);
 
@@ -186,7 +186,8 @@ class WhatsAppOtpService
             Cache::put($cacheKey, [
                 'code' => $code,
                 'phone' => $phone,
-                'person_id' => $lookup['person']->id,
+                'person_id' => $person->id,
+                'is_child' => $person->isChild(),
                 'created_at' => now()->timestamp,
                 'app_review' => $reviewCode !== null,
             ], now()->addSeconds(self::OTP_EXPIRATION_SECONDS));
