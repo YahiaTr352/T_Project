@@ -19,44 +19,64 @@ export function ArtworkFontSizeControl({ pixels, minimum = 1, maximum, palette, 
   const [draft, setDraft] = useState<string>();
   const trackWidth = useRef(0);
   const [slidingPixels, setSlidingPixels] = useState<number>();
-  const gesturePosition = useRef<number | null>(null);
+  const gesture = useRef<{ touchId: string; startX: number; startProgress: number; progress: number; width: number } | null>(null);
   const previewFrame = useRef<number | null>(null);
+  const lastReadout = useRef(0);
+  const measuredWidth = useSharedValue(0);
   const liveProgress = useSharedValue<number | null>(null);
   const displayPixels = slidingPixels ?? pixels;
   const progress = Math.sqrt((Math.max(minimum, Math.min(pixels, maximum)) - minimum) / Math.max(1, maximum - minimum));
-  const fillStyle = useAnimatedStyle(() => ({ width: `${(liveProgress.get() ?? progress) * 100}%` as const }));
-  const thumbStyle = useAnimatedStyle(() => ({ left: `${(1 - (liveProgress.get() ?? progress)) * 100}%` as const }));
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: liveProgress.get() ?? progress }] }));
+  const thumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: (1 - (liveProgress.get() ?? progress)) * measuredWidth.get() - 9 }],
+  }));
   useEffect(() => {
     if (slidingPixels === undefined) liveProgress.set(null);
   }, [liveProgress, slidingPixels]);
   useEffect(() => () => {
     if (previewFrame.current != null) cancelAnimationFrame(previewFrame.current);
-  }, []);
+    if (gesture.current != null) onSlidingChange?.(false);
+  }, [onSlidingChange]);
   const setSize = (value: number) => {
     setDraft(undefined);
     onChange(Math.max(minimum, Math.min(value, maximum)));
   };
-  const rememberPosition = (event?: GestureResponderEvent) => {
-    const x = event?.nativeEvent?.locationX;
-    if (trackWidth.current > 0 && x != null && Number.isFinite(x)) {
-      gesturePosition.current = Math.max(0, Math.min(1, 1 - x / trackWidth.current));
+  const pixelsAt = (position: number) => position ** 2 * (maximum - minimum) + minimum;
+  const showPreview = (timestamp: number) => {
+    const current = gesture.current;
+    if (!current) return;
+    const size = pixelsAt(current.progress);
+    liveProgress.set(current.progress);
+    onPreview(size);
+    if (timestamp - lastReadout.current >= 50) {
+      lastReadout.current = timestamp;
+      setSlidingPixels(Math.round(size));
     }
   };
-  const pixelsAt = (position: number) => position ** 2 * (maximum - minimum) + minimum;
-  const showPreview = () => {
-    const position = gesturePosition.current;
-    if (position == null) return;
-    const size = pixelsAt(position);
-    liveProgress.set(position);
-    onPreview(size);
-    setSlidingPixels(Math.round(size));
+  const startSliding = ({ nativeEvent }: GestureResponderEvent) => {
+    const width = trackWidth.current;
+    const { pageX, locationX } = nativeEvent;
+    if (width <= 0 || !Number.isFinite(pageX) || !Number.isFinite(locationX)) return;
+    const startProgress = Math.abs(locationX - (1 - progress) * width) <= 12
+      ? progress : Math.max(0, Math.min(1, 1 - locationX / width));
+    gesture.current = { touchId: nativeEvent.identifier, startX: pageX, startProgress, progress: startProgress, width };
+    lastReadout.current = -Infinity;
+    setDraft(undefined);
+    onSlidingChange?.(true);
+    showPreview(performance.now());
   };
-  const moveSlider = (event: GestureResponderEvent) => {
-    rememberPosition(event);
+  const moveSlider = ({ nativeEvent }: GestureResponderEvent) => {
+    const current = gesture.current;
+    if (!current) return;
+    const touch = nativeEvent.identifier === current.touchId
+      ? nativeEvent : nativeEvent.touches?.find((item) => item.identifier === current.touchId);
+    const x = touch?.pageX;
+    if (x == null || !Number.isFinite(x)) return;
+    current.progress = Math.max(0, Math.min(1, current.startProgress - (x - current.startX) / current.width));
     if (previewFrame.current != null) return;
-    previewFrame.current = requestAnimationFrame(() => {
+    previewFrame.current = requestAnimationFrame((timestamp) => {
       previewFrame.current = null;
-      showPreview();
+      showPreview(timestamp);
     });
   };
   const finishSliding = () => {
@@ -64,8 +84,9 @@ export function ArtworkFontSizeControl({ pixels, minimum = 1, maximum, palette, 
       cancelAnimationFrame(previewFrame.current);
       previewFrame.current = null;
     }
-    if (gesturePosition.current != null) setSize(Math.round(pixelsAt(gesturePosition.current)));
-    gesturePosition.current = null;
+    if (!gesture.current) return;
+    setSize(Math.round(pixelsAt(gesture.current.progress)));
+    gesture.current = null;
     setSlidingPixels(undefined);
     onSlidingChange?.(false);
   };
@@ -111,14 +132,12 @@ export function ArtworkFontSizeControl({ pixels, minimum = 1, maximum, palette, 
           onAccessibilityAction={({ nativeEvent }) => {
             if (!disabled) setSize(pixels + (nativeEvent.actionName === 'increment' ? 1 : -1));
           }}
-          onLayout={({ nativeEvent }) => { trackWidth.current = nativeEvent.layout.width; }}
-          onStartShouldSetResponder={() => !disabled}
-          onResponderGrant={(event) => {
-            setDraft(undefined);
-            onSlidingChange?.(true);
-            rememberPosition(event);
-            showPreview();
+          onLayout={({ nativeEvent }) => {
+            trackWidth.current = nativeEvent.layout.width;
+            measuredWidth.set(nativeEvent.layout.width);
           }}
+          onStartShouldSetResponder={() => !disabled}
+          onResponderGrant={startSliding}
           onResponderMove={moveSlider}
           onResponderRelease={finishSliding}
           onResponderTerminate={finishSliding}
@@ -145,7 +164,7 @@ const styles = StyleSheet.create({
   symbol: { fontFamily: 'Tajawal-Bold', fontSize: 22, textAlign: 'center' },
   input: { width: 60, height: 44, paddingHorizontal: 4, borderWidth: 1, borderRadius: 12, textAlign: 'center', writingDirection: 'ltr', fontFamily: 'Tajawal-Medium' },
   slider: { flex: 1, minHeight: 44, justifyContent: 'center' },
-  track: { height: 5, borderRadius: 3, marginHorizontal: 5 },
-  progress: { height: 5, borderRadius: 3, alignSelf: 'flex-end' },
-  thumb: { position: 'absolute', top: -7, width: 19, height: 19, borderRadius: 10, borderWidth: 2, transform: [{ translateX: -9 }] },
+  track: { height: 5, borderRadius: 3 },
+  progress: { height: 5, borderRadius: 3, transformOrigin: 'right center' },
+  thumb: { position: 'absolute', left: 0, top: -7, width: 19, height: 19, borderRadius: 10, borderWidth: 2 },
 });

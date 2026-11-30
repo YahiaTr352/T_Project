@@ -21,6 +21,10 @@
     let card;
     let timer;
     let request;
+    let renderTask;
+    let draftPaint = null;
+    let slidingPointer = null;
+    let applying = false;
     let revision = 0;
     let frame = null;
     let svgRenderer;
@@ -144,11 +148,13 @@
         size.inputMode = 'numeric';
         size.addEventListener('change', () => { if (!size.checkValidity() || !size.value) size.value = String(Math.round(slider.valueAsNumber)); });
         slider.addEventListener('change', () => {
+            slidingPointer = null;
             const pixels = Math.round(slider.valueAsNumber);
             slider.value = size.value = String(pixels);
             updateStyle('fontSize', pixels === defaultSize ? undefined : pixels / shortSide * 100);
         });
         slider.setAttribute('aria-label', 'تغيير حجم الخط');
+        slider.addEventListener('pointerdown', (event) => { slidingPointer = event.pointerId; });
         color.type = 'color';
         color.value = draftStyles[field.key]?.color ?? field.color ?? '#ffffff';
         color.addEventListener('input', () => updateStyle('color', color.value === field.color ? undefined : color.value));
@@ -161,8 +167,18 @@
         revision++;
         clearTimeout(timer);
         request?.abort();
+        request = undefined;
+        renderTask = undefined;
         if (frame?.png && frame.url !== appliedSvg?.url) URL.revokeObjectURL(frame.url);
         frame = null;
+    }
+
+    function draftValues() {
+        return fields.map((field) => [field, inputs.get(field.key).value.trim()]);
+    }
+
+    function hasDraftEdits(values) {
+        return values.some(([field, value]) => value !== field.default_text || draftStyles[field.key]);
     }
 
     async function render(values) {
@@ -195,42 +211,53 @@
         return { url: result.artwork_image };
     }
 
+    function renderDraft(values, current) {
+        if (frame) return Promise.resolve(frame);
+        renderTask ??= render(values).then((result) => {
+            if (current !== revision) {
+                if (result.png) URL.revokeObjectURL(result.url);
+                return null;
+            }
+            frame = result;
+            return result;
+        }).finally(() => {
+            if (current === revision) renderTask = undefined;
+        });
+        return renderTask;
+    }
+
     function schedulePreview() {
+        if (applying) return;
         cancelPreview();
         const current = revision;
-        const values = fields.map((field) => [field, inputs.get(field.key).value.trim()]);
-        const dirty = values.some(([field, value]) => value !== field.default_text || draftStyles[field.key]);
-        if (!dirty) clearDraft();
-        if (!dirty || drawDraft(values)) live.hidden = true;
+        const values = draftValues();
+        const dirty = hasDraftEdits(values);
+        if (draftPaint === null) {
+            draftPaint = requestAnimationFrame(() => {
+                draftPaint = null;
+                const latest = draftValues();
+                if (!hasDraftEdits(latest)) {
+                    clearDraft();
+                    live.hidden = true;
+                } else if (drawDraft(latest)) live.hidden = true;
+            });
+        }
         retry.hidden = true;
-        apply.disabled = dirty;
+        apply.disabled = false;
         status.textContent = dirty ? 'جارٍ تجهيز المعاينة…' : '';
-        if (!dirty) return;
+        if (!dirty || slidingPointer !== null) return;
 
         timer = setTimeout(async () => {
             try {
-                const result = await render(values);
-                if (current !== revision) {
-                    if (result.png) URL.revokeObjectURL(result.url);
-                    return;
-                }
+                const result = await renderDraft(values, current);
+                if (!result || current !== revision) return;
                 const decoded = new Image();
                 decoded.src = result.url;
-                try {
-                    await decoded.decode();
-                } catch (error) {
-                    if (result.png) URL.revokeObjectURL(result.url);
-                    throw error;
-                }
-                if (current !== revision) {
-                    if (result.png) URL.revokeObjectURL(result.url);
-                    return;
-                }
-                frame = result;
-                live.src = frame.url;
+                await decoded.decode();
+                if (current !== revision) return;
+                live.src = result.url;
                 clearDraft();
                 live.hidden = false;
-                apply.disabled = false;
                 status.textContent = '';
             } catch (error) {
                 if (current !== revision) return;
@@ -239,6 +266,15 @@
             }
         }, 300);
     }
+
+    function finishSliding(event) {
+        if (event.pointerId !== slidingPointer) return;
+        slidingPointer = null;
+        if (dialog.open) schedulePreview();
+    }
+
+    window.addEventListener('pointerup', finishSliding);
+    window.addEventListener('pointercancel', finishSliding);
 
     open.addEventListener('click', () => {
         card = selectedCard();
@@ -297,8 +333,33 @@
         schedulePreview();
     });
 
-    apply.addEventListener('click', () => {
-        if (apply.disabled || card !== selectedCard()) return;
+    apply.addEventListener('click', async () => {
+        if (applying || card !== selectedCard()) return;
+        const values = draftValues();
+        if (hasDraftEdits(values) && !frame) {
+            const current = revision;
+            applying = true;
+            apply.disabled = true;
+            byId('preparedArtworkFields').toggleAttribute('inert', true);
+            clearTimeout(timer);
+            status.textContent = 'جارٍ تطبيق التعديلات…';
+            try {
+                const result = await renderDraft(values, current);
+                if (!result || current !== revision || !dialog.open) return;
+            } catch (error) {
+                if (current === revision) {
+                    status.textContent = error.message || 'تعذّر تطبيق التعديلات.';
+                    retry.hidden = false;
+                }
+                return;
+            } finally {
+                if (current === revision) {
+                    applying = false;
+                    apply.disabled = false;
+                    byId('preparedArtworkFields').removeAttribute('inert');
+                }
+            }
+        }
         for (const [key, input] of inputs) {
             const field = byId('inv-var-' + key);
             if (field) field.value = input.value.trim();
@@ -316,6 +377,11 @@
     byId('preparedArtworkCancel').addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => {
         cancelPreview();
+        if (draftPaint !== null) cancelAnimationFrame(draftPaint);
+        draftPaint = null;
+        slidingPointer = null;
+        applying = false;
+        byId('preparedArtworkFields').removeAttribute('inert');
         svgRenderer?.then((renderer) => renderer.close(), () => {});
         svgRenderer = undefined;
     });

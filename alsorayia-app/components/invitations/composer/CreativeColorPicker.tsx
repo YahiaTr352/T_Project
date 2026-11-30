@@ -2,7 +2,7 @@ import { ThemedText } from '@/components/themed-text';
 import type { ThemeColors } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 
 type Hsv = { hue: number; saturation: number; value: number };
@@ -54,6 +54,9 @@ export function CreativeColorPicker({ color, colors, disabled, onChange, onPrevi
   const [hueWidth, setHueWidth] = useState(0);
   const gestureColor = useRef<string | null>(null);
   const pureHue = toHex({ hue: selection.hue, saturation: 1, value: 1 });
+  useEffect(() => () => {
+    if (gestureColor.current != null) onInteractionChange(false);
+  }, [onInteractionChange]);
 
   const choose = (next: Hsv, preview = false) => {
     setSelection(next);
@@ -117,7 +120,10 @@ export function CreativeColorPicker({ color, colors, disabled, onChange, onPrevi
             }}
             onLayout={({ nativeEvent }) => setPlaneWidth(nativeEvent.layout.width)}
             onStartShouldSetResponder={() => !disabled}
-            onResponderGrant={(event) => { onInteractionChange(true); adjustPlane(event); }} onResponderMove={adjustPlane}
+            onResponderGrant={(event) => {
+              if (planeWidth > 0) onInteractionChange(true);
+              adjustPlane(event);
+            }} onResponderMove={adjustPlane}
             onResponderRelease={finish} onResponderTerminate={finish}
             onResponderTerminationRequest={() => false} style={[styles.plane, { backgroundColor: pureHue }]}>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -134,7 +140,10 @@ export function CreativeColorPicker({ color, colors, disabled, onChange, onPrevi
               choose({ ...selection, hue: clamp(selection.hue + (actionName === 'increment' ? .03 : -.03)) });
             }} onLayout={({ nativeEvent }) => setHueWidth(nativeEvent.layout.width)}
             onStartShouldSetResponder={() => !disabled}
-            onResponderGrant={(event) => { onInteractionChange(true); adjustHue(event); }} onResponderMove={adjustHue}
+            onResponderGrant={(event) => {
+              if (hueWidth > 0) onInteractionChange(true);
+              adjustHue(event);
+            }} onResponderMove={adjustHue}
             onResponderRelease={finish} onResponderTerminate={finish}
             onResponderTerminationRequest={() => false} style={styles.hue}>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>

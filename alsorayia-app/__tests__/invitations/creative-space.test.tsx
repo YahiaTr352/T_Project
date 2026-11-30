@@ -115,7 +115,10 @@ test('previews variable edits immediately and prepares the final design when sav
   expect(screen.queryByLabelText('حجم الخط بالبكسل')).toBeNull();
   const tool = (name: string) => screen.getByRole('tab', { name });
   const save = () => screen.getByRole('button', { name: 'حفظ المتغيّرات' });
-  expect(save()).toBeDisabled();
+  expect(save()).toBeEnabled();
+  fireEvent.press(save());
+  expect(screen.getByText('اكتب النص داخل الحقل المحدد قبل الحفظ.')).toBeOnTheScreen();
+  expect(previewCreativeUpload).not.toHaveBeenCalled();
   expect(fieldText()).toHaveStyle({ writingDirection: 'rtl' });
   fireEvent.changeText(fieldText(), 'أحمد');
   expect(fieldText()).toHaveDisplayValue('أحمد');
@@ -370,7 +373,7 @@ test('opens and closes the larger preview for the selected design', async () => 
   expect(images().map((image) => image.props.source.uri)).toContain('https://backend.test/storage/creative-templates/greeting.png');
 });
 
-test('edits a prepared field and requires a rendered preview before applying', async () => {
+test('keeps Apply available after errors and uses the rendered artwork before the preview image loads', async () => {
   const onApply = jest.fn();
   const uri = 'data:image/jpeg;base64,prepared';
   const renderPreview = jest.fn()
@@ -400,18 +403,45 @@ test('edits a prepared field and requires a rendered preview before applying', a
   fireEvent.changeText(input, 'اسم أطول من المساحة المحجوزة للحقل');
   expect(await screen.findByText('النص لا يتّسع في الحقل')).toBeOnTheScreen();
   const apply = () => screen.getByRole('button', { name: 'تطبيق التعديلات' });
-  expect(apply()).toBeDisabled();
+  expect(apply()).toBeEnabled();
 
   fireEvent.changeText(input, 'سارة');
-  const rendered = await screen.findByLabelText('معاينة الكتابة المعدّلة');
+  await screen.findByLabelText('معاينة الكتابة المعدّلة');
   expect(renderPreview).toHaveBeenLastCalledWith({ creative_text_1: 'سارة' }, expect.any(AbortSignal), {});
-  expect(apply()).toBeDisabled();
-  fireEvent(rendered, 'load');
+  expect(apply()).toBeEnabled();
   fireEvent.press(apply());
   expect(onApply).toHaveBeenCalledWith({ creative_text_1: 'سارة' }, uri, {});
 });
 
-test('increases the slider size toward the left and commits the latest rounded value on release', () => {
+test('applies the current draft by sharing an in-flight render with the preview', async () => {
+  jest.useFakeTimers();
+  try {
+    const onApply = jest.fn();
+    const uri = 'data:image/jpeg;base64,fresh';
+    let finishRender!: (image: string) => void;
+    const renderPreview = jest.fn(() => new Promise<string>((resolve) => { finishRender = resolve; }));
+    render(<PreparedArtworkEditor imageUrl="/storage/creative-templates/card.jpg"
+      fields={[{ key: 'creative_text_1', label: 'اسم المدعو', default_text: 'أحمد', x: 20, y: 30, width: 50, height: 12 }]}
+      values={{}} colors={Colors.light} background="#fff" border="#ccc"
+      onClose={jest.fn()} onApply={onApply} renderPreview={renderPreview} />);
+    fireEvent(screen.getByLabelText('صورة القالب'), 'load', { source: { width: 600, height: 400 } });
+    fireEvent.press(screen.getByRole('button', { name: 'اختيار اسم المدعو' }));
+    fireEvent.changeText(screen.getByLabelText('اسم المدعو'), 'سارة');
+    await act(async () => { jest.advanceTimersByTime(300); });
+    const apply = () => screen.getByRole('button', { name: 'تطبيق التعديلات' });
+    expect(apply()).toBeEnabled();
+    fireEvent.press(apply());
+    expect(apply()).toBeDisabled();
+    expect(renderPreview).toHaveBeenCalledTimes(1);
+    await act(async () => { finishRender(uri); });
+    expect(onApply).toHaveBeenCalledWith({ creative_text_1: 'سارة' }, uri, {});
+    expect(renderPreview).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('tracks the original finger position when moving the slider thumb and commits its last position', () => {
   jest.useFakeTimers();
   try {
     const onPreview = jest.fn();
@@ -420,20 +450,22 @@ test('increases the slider size toward the left and commits the latest rounded v
       onPreview={onPreview} onChange={onChange} />);
     const slider = screen.getByTestId('creative-font-size-slider');
     fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 100 } } });
-    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 75 } });
-    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 74.8 } });
-    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 74.5 } });
+    const initialProgress = Math.sqrt(19 / 599);
+    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: (1 - initialProgress) * 100 + 4, pageX: 250 } });
+    expect(onPreview.mock.lastCall?.[0]).toBeCloseTo(20);
+    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 100, pageX: 245 } });
+    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 100, pageX: 242 } });
     expect(onPreview).toHaveBeenCalledTimes(1);
     act(() => jest.advanceTimersByTime(16));
     expect(onPreview).toHaveBeenCalledTimes(2);
-    expect(onPreview.mock.lastCall?.[0]).toBeCloseTo(1 + .255 ** 2 * 599);
+    expect(onPreview.mock.lastCall?.[0]).toBeCloseTo(1 + (initialProgress + .08) ** 2 * 599);
     expect(onChange).not.toHaveBeenCalled();
-    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 74.2 } });
-    fireEvent(slider, 'responderRelease', { nativeEvent: { locationX: 100 } });
+    fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 100, pageX: 240 } });
+    fireEvent(slider, 'responderRelease', { nativeEvent: { locationX: 100, pageX: 100 } });
     act(() => jest.advanceTimersByTime(16));
     expect(onPreview).toHaveBeenCalledTimes(2);
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith(41);
+    expect(onChange).toHaveBeenCalledWith(Math.round(1 + (initialProgress + .1) ** 2 * 599));
   } finally {
     jest.useRealTimers();
   }
@@ -453,12 +485,12 @@ test('enlarges the writing frame during the gesture and includes the final bound
   fireEvent.press(screen.getByRole('tab', { name: 'حجم الخط' }));
   const slider = screen.getByTestId('creative-font-size-slider');
   fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 100 } } });
-  fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 70 } });
+  fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 65, pageX: 165 } });
   const frame = StyleSheet.flatten(screen.getByTestId('creative-upload-field-1').props.style);
   expect(parseFloat(frame.width)).toBeGreaterThan(20);
   expect(parseFloat(frame.height)).toBeGreaterThan(10);
   expect(renderPreview).not.toHaveBeenCalled();
-  fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 60 } });
+  fireEvent(slider, 'responderMove', { nativeEvent: { locationX: 60, pageX: 160 } });
   fireEvent(slider, 'responderRelease');
   fireEvent.press(screen.getByRole('button', { name: 'حفظ المتغيّرات' }));
   const fields = [expect.objectContaining({ x: 0, y: 18.75, width: 65, height: 32.5, fontSize: 16.25 })];
@@ -492,7 +524,7 @@ test('commits prepared font changes after dragging and keeps a positive minimum 
     fireEvent.press(screen.getByRole('tab', { name: 'حجم الخط' }));
     const slider = screen.getByTestId('creative-font-size-slider');
     fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 100 } } });
-    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 60 } });
+    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 60, pageX: 160 } });
     await act(async () => { jest.advanceTimersByTime(700); });
     expect(renderPreview).not.toHaveBeenCalled();
     fireEvent(slider, 'responderRelease');
@@ -502,8 +534,8 @@ test('commits prepared font changes after dragging and keeps a positive minimum 
       { creative_text_1: { fontSize: 17.75 } });
     const size = () => screen.getByLabelText('حجم الخط بالبكسل');
     expect(size()).toHaveDisplayValue('71');
-    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 99 } });
-    fireEvent(slider, 'responderRelease', { nativeEvent: { locationX: 0 } });
+    fireEvent(slider, 'responderGrant', { nativeEvent: { locationX: 99, pageX: 199 } });
+    fireEvent(slider, 'responderRelease', { nativeEvent: { locationX: 0, pageX: 100 } });
     expect(size()).toHaveDisplayValue('8');
     expect(screen.getByRole('button', { name: 'تصغير حجم الخط' })).toBeDisabled();
     fireEvent.changeText(size(), '0');

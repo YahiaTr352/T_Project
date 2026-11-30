@@ -39,6 +39,7 @@
     let fontPreviewFrame = null;
     let nextId = 1;
     let drag = null;
+    let dragFrame = null;
     let submitting = false;
     let sampler;
 
@@ -576,11 +577,17 @@
             field.y = clamp(before.y + dy, 0, 100 - before.height);
         }
         bounded(field);
-        const element = fieldViews.get(field.id)?.region;
-        if (!element) return;
-        if (drag.resize) applyPosition(element, field);
-        else element.style.transform = 'translate(' + (field.x - before.x) * drag.bounds.width / 100
-            + 'px, ' + (field.y - before.y) * drag.bounds.height / 100 + 'px)';
+        if (dragFrame !== null) return;
+        dragFrame = requestAnimationFrame(() => {
+            dragFrame = null;
+            if (!drag) return;
+            const { field, before, bounds, resize } = drag;
+            const element = fieldViews.get(field.id)?.region;
+            if (!element) return;
+            if (resize) applyPosition(element, field);
+            else element.style.transform = 'translate(' + (field.x - before.x) * bounds.width / 100
+                + 'px, ' + (field.y - before.y) * bounds.height / 100 + 'px)';
+        });
     });
     stage.addEventListener('pointerup', (event) => {
         if (drag?.pointer !== event.pointerId) return;
@@ -589,11 +596,16 @@
         finishDrag(current);
         if (!current.resize && !current.changed) showTool('text');
     });
-    stage.addEventListener('pointercancel', () => {
-        if (drag) finishDrag(drag);
+    function interruptDrag(event) {
+        if (drag?.pointer !== event.pointerId) return;
+        finishDrag(drag);
         drag = null;
-    });
+    }
+    stage.addEventListener('pointercancel', interruptDrag);
+    stage.addEventListener('lostpointercapture', interruptDrag);
     function finishDrag(current) {
+        if (dragFrame !== null) cancelAnimationFrame(dragFrame);
+        dragFrame = null;
         if (!current.changed) return;
         const element = fieldViews.get(current.field.id)?.region;
         if (!element) return;

@@ -4,7 +4,7 @@ import { ThemedText } from '@/components/themed-text';
 import type { ThemeColors } from '@/constants/theme';
 import { creativeArtworkSource, resolveCreativeArtworkUrl, type CreativeTextField, type CreativeTextStyle } from '@/lib/api/invitations';
 import { Image } from 'expo-image';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -30,6 +30,7 @@ function hasArtworkRegion(field: CreativeTextField): field is CreativeTextField 
 }
 
 const textOnly = ['text'] as const;
+type ArtworkRequest = { key: string; controller: AbortController; response: Promise<string> };
 
 interface Props {
   imageUrl: string;
@@ -64,13 +65,16 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
   const [focusedField, setFocusedField] = useState<string | undefined>(fields[0]?.key);
   const [tool, setTool] = useState<ArtworkEditorTool>();
   const [adjustingStyle, setAdjustingStyle] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const pendingArtwork = useRef<ArtworkRequest | null>(null);
+  const applyingRef = useRef(false);
   const stylePreview = useArtworkStylePreview(adjustingStyle);
   const dirty = fields.some((field) => draft[field.key].trim() !== field.default_text || draftStyles[field.key]);
   const previewKey = dirty ? JSON.stringify({ values: draft, styles: draftStyles }) : '';
   const activeFrame = frame?.key === previewKey ? frame : undefined;
   const activeError = error?.key === previewKey ? error.message : undefined;
   const ready = !previewKey || Boolean(loadedFrame?.key === previewKey && !activeError);
-  const canApply = ready && !adjustingStyle;
+  const canApply = !applying && !adjustingStyle;
   const shortSide = dimensions ? Math.min(dimensions.width, dimensions.height) : 1;
   const selected = fields.find((field) => field.key === focusedField);
   const inlineField = tool === 'text' && selected && dimensions && hasArtworkRegion(selected) ? selected : undefined;
@@ -132,13 +136,30 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
     });
   };
 
-  useEffect(() => {
-    if (!previewKey || adjustingStyle || loadedFrame?.key === previewKey) return;
+  const requestArtwork = useCallback((key: string): ArtworkRequest => {
+    if (pendingArtwork.current?.key === key && !pendingArtwork.current.controller.signal.aborted) return pendingArtwork.current;
+    pendingArtwork.current?.controller.abort();
     const controller = new AbortController();
+    const { values, styles } = JSON.parse(key);
+    const response = Promise.resolve().then(() => renderPreview(values, controller.signal, styles));
+    const request = { key, controller, response };
+    pendingArtwork.current = request;
+    const clear = () => {
+      if (pendingArtwork.current === request) pendingArtwork.current = null;
+    };
+    void response.then(clear, clear);
+    return request;
+  }, [renderPreview]);
+
+  useEffect(() => () => pendingArtwork.current?.controller.abort(), []);
+
+  useEffect(() => {
+    if (pendingArtwork.current?.key !== previewKey) pendingArtwork.current?.controller.abort();
+    if (!previewKey || adjustingStyle || applying || activeError || frame?.key === previewKey) return;
     const timer = setTimeout(async () => {
+      const { response, controller } = requestArtwork(previewKey);
       try {
-        const { values, styles } = JSON.parse(previewKey);
-        const uri = await renderPreview(values, controller.signal, styles);
+        const uri = await response;
         if (!controller.signal.aborted) {
           setError(undefined);
           setFrame({ key: previewKey, uri });
@@ -149,14 +170,36 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
         }
       }
     }, 300);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [adjustingStyle, loadedFrame?.key, previewKey, renderPreview, retry]);
+    return () => clearTimeout(timer);
+  }, [activeError, adjustingStyle, applying, frame?.key, previewKey, requestArtwork, retry]);
+
+  const apply = async () => {
+    if (!canApply || applyingRef.current) return;
+    Keyboard.dismiss();
+    if (!previewKey || (activeFrame && !activeError)) {
+      onApply(draft, activeFrame?.uri, draftStyles);
+      return;
+    }
+    applyingRef.current = true;
+    setApplying(true);
+    setError(undefined);
+    const { response, controller } = requestArtwork(previewKey);
+    try {
+      const uri = await response;
+      if (!controller.signal.aborted) onApply(draft, uri, draftStyles);
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setError({ key: previewKey, message: cause instanceof Error ? cause.message : 'تعذّر تجهيز المعاينة.' });
+      }
+    } finally {
+      applyingRef.current = false;
+      if (!controller.signal.aborted) setApplying(false);
+    }
+  };
 
   return (
     <Modal visible animationType="slide" onRequestClose={() => {
+      if (applyingRef.current) return;
       if (isImageOpen) closeImage();
       else if (tool) selectTool();
       else onClose();
@@ -165,13 +208,9 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
         style={{ flex: 1, backgroundColor: palette.bgGradient[0], paddingTop: Math.max(10, insets.top) }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ArtworkEditorHeader saveLabel="تطبيق التعديلات" disabled={!canApply}
-          palette={palette} onClose={onClose}
-          onSave={() => {
-            Keyboard.dismiss();
-            onApply(draft, previewKey ? loadedFrame?.uri : undefined, draftStyles);
-          }} />
-        <View style={[styles.workspace, { backgroundColor: palette.surfaceAlt }]}>
+        <ArtworkEditorHeader saveLabel="تطبيق التعديلات" disabled={!canApply} saving={applying}
+          palette={palette} onClose={onClose} onSave={() => void apply()} />
+        <View pointerEvents={applying ? 'none' : 'auto'} style={[styles.workspace, { backgroundColor: palette.surfaceAlt }]}>
           {showFields ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
               style={styles.fields} contentContainerStyle={styles.fieldList}>
@@ -248,6 +287,7 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
                         {editing ? (
                           <ArtworkCanvasInput field={format} text={draft[field.key]} label={field.label}
                             fontSize={displayShortSide * fontSize / 100} color={cleanReady ? color : palette.text} accent={palette.primary}
+                            editable={!applying}
                             onChangeText={(text) => setDraft((current) => ({ ...current, [field.key]: text }))} />
                         ) : (
                           <ArtworkCanvasText field={format} text={draft[field.key]} shortSide={displayShortSide}
@@ -293,8 +333,9 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
             </View>
           ) : null}
         </View>
-        {!inlineField && <ArtworkEditorDock tools={tools} active={selected ? tool : undefined} palette={palette} bottomInset={insets.bottom}
-          disabled={!selected || !dimensions} scrollEnabled={!adjustingStyle} onSelect={selectTool}>
+        {!inlineField && <View pointerEvents={applying ? 'none' : 'auto'}>
+          <ArtworkEditorDock tools={tools} active={selected ? tool : undefined} palette={palette} bottomInset={insets.bottom}
+            disabled={!selected || !dimensions || applying} scrollEnabled={tool !== 'color' || !adjustingStyle} onSelect={selectTool}>
           {selected && tool === 'text' ? (
             <TextInput
               key={selected.key}
@@ -307,6 +348,7 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
               placeholderTextColor={palette.muted}
               maxLength={255}
               multiline
+              editable={!applying}
               value={draft[selected.key]}
               onChangeText={(text) => setDraft((current) => ({ ...current, [selected.key]: text }))}
               style={[
@@ -346,7 +388,8 @@ export function PreparedArtworkEditor({ imageUrl, cleanImageUrl, fields, values,
               onInteractionChange={setAdjustingStyle}
             />
           ) : null}
-        </ArtworkEditorDock>}
+          </ArtworkEditorDock>
+        </View>}
       </KeyboardAvoidingView>
       {imageViewer}
     </Modal>

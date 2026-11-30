@@ -129,6 +129,10 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
   }, [draggedId, dragPreview]);
   const start = useRef<Point | null>(null);
   const drag = useRef<FieldDrag | null>(null);
+  const dragFrame = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current);
+  }, []);
   const saving = useRef(false);
   const nextId = useRef(Math.max(0, ...fields.map((field) => field.id)) + 1);
   const current = fields.find((field) => field.id === selected);
@@ -158,9 +162,8 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
   ), [imageUri]);
   const shortSide = dimensions ? Math.min(dimensions.width, dimensions.height) : 100;
   const interactionLocked = busy;
-  const complete = fields.every((field) => field.label.trim() && field.text.trim() && /^#[a-f\d]{6}$/i.test(field.color));
   const canSave = !interactionLocked && target === undefined && draggedId === undefined && !adjustingStyle
-    && (!fields.length || Boolean(dimensions && !sourceError && complete));
+    && (!fields.length || Boolean(dimensions && !sourceError));
 
   const changeFields = (updated: CreativeUploadField[]) => {
     setFields(updated);
@@ -239,6 +242,12 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
 
   const save = async () => {
     if (!canSave || saving.current) return;
+    const incomplete = fields.find((field) => !field.text.trim());
+    if (incomplete) {
+      editField(incomplete);
+      setError('اكتب النص داخل الحقل المحدد قبل الحفظ.');
+      return;
+    }
     Keyboard.dismiss();
     if (preview || !fields.length) return onApply(fields.length ? preview : undefined);
     saving.current = true;
@@ -261,6 +270,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
     const { field, origin, resize, stageWidth, stageHeight } = gesture;
     const offsetX = event.nativeEvent.pageX - origin.x;
     const offsetY = event.nativeEvent.pageY - origin.y;
+    if (!Number.isFinite(offsetX) || !Number.isFinite(offsetY)) return;
     if (gesture.region === field && Math.hypot(offsetX, offsetY) < 4) return;
     const dx = offsetX / stageWidth * 100;
     const dy = offsetY / stageHeight * 100;
@@ -272,7 +282,19 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
       x: clamp(field.x + dx, 0, 100 - field.width), y: clamp(field.y + dy, 0, 100 - field.height),
       width: field.width, height: field.height,
     };
-    dragPreview.set({ id: field.id, region: gesture.region });
+    if (dragFrame.current !== null) return;
+    dragFrame.current = requestAnimationFrame(() => {
+      dragFrame.current = null;
+      const current = drag.current;
+      if (current) dragPreview.set({ id: current.field.id, region: current.region });
+    });
+  };
+
+  const stopDrag = () => {
+    if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current);
+    dragFrame.current = null;
+    drag.current = null;
+    setDraggedId(undefined);
   };
 
   const dragHandlers = (field: CreativeUploadField, resize = false) => ({
@@ -292,12 +314,11 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
         setSizeBaseline(undefined);
         if (tool === 'text') selectTool();
       } else if (gesture && !resize) editField(field);
-      drag.current = null;
       setSelected(field.id);
-      setDraggedId(undefined);
+      stopDrag();
     },
     onResponderTerminationRequest: () => false,
-    onResponderTerminate: () => { drag.current = null; setDraggedId(undefined); },
+    onResponderTerminate: stopDrag,
   });
 
   const showSelectionActions = current && target === undefined && !tool;
@@ -470,7 +491,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
           palette={palette}
           bottomInset={insets.bottom}
           disabled={!current || !dimensions || sourceError || target !== undefined || interactionLocked}
-          scrollEnabled={!adjustingStyle}
+          scrollEnabled={tool !== 'color' || !adjustingStyle}
           onSelect={selectTool}>
           {current && (tool === 'font' || tool === 'format') ? (
             <ArtworkTypographyOptions tool={tool} field={current} palette={palette} disabled={interactionLocked} onChange={update} />
