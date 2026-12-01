@@ -839,6 +839,7 @@ Route::group(['middleware' => ['auth'], 'prefix' => 'dashboard'], function () {
     });
     Route::prefix('creative-templates')->name('dashboard.creatives.')->middleware(['permission:notifications.view'])->group(function () {
         Route::patch('/{template}', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'update'])->name('update')->middleware(['permission:notifications.send']);
+        Route::patch('/{template}/visibility', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'updateVisibility'])->name('visibility.update')->middleware(['permission:notifications.send']);
         Route::get('/', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'index'])->name('index');
         Route::get('/{template}/text-layout', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'editLayout'])->name('layout.edit')->middleware(['permission:notifications.send']);
         Route::put('/{template}/text-layout', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'saveLayout'])->name('layout.save')->middleware(['permission:notifications.send']);

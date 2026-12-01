@@ -174,6 +174,7 @@
                         :createdAt="$ct->created_at?->format('Y-m-d')"
                         :status="$ct->status"
                         :statusLabel="$ct->status_label"
+                        :extraBadge="$ct->is_hidden ? 'مخفي من قوالب الصور' : null"
                         :rejectionReason="$ct->rejection_reason"
                         :approveUrl="$ct->awaitsPublicationConsent() || !$ct->invitation_type || in_array($ct->designMode(), [\App\Models\CreativeTemplate::MODE_ARTWORK, \App\Models\CreativeTemplate::MODE_SVG], true) ? null : route('dashboard.creatives.approve', $ct)"
                         :rejectUrl="route('dashboard.creatives.reject', $ct)"
@@ -196,6 +197,17 @@
                                     <a href="{{ route('dashboard.creatives.artwork.edit', $ct) }}" class="btn btn-outline-primary btn-sm mb-2">
                                         {{ $ct->editable_text ? 'تعديل حقول الكتابة' : 'تجهيز حقول الكتابة' }}
                                     </a>
+                                @endif
+                                @if ($ct->status === \App\Models\CreativeTemplate::STATUS_APPROVED)
+                                    <form method="POST" action="{{ route('dashboard.creatives.visibility.update', $ct, absolute: false) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="is_hidden" value="{{ $ct->is_hidden ? '0' : '1' }}">
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                            <i class="fa-solid {{ $ct->is_hidden ? 'fa-eye' : 'fa-eye-slash' }}" aria-hidden="true"></i>
+                                            {{ $ct->is_hidden ? 'إظهار التصميم' : 'إخفاء التصميم' }}
+                                        </button>
+                                    </form>
                                 @endif
                             @endcan
                             <div class="creative-classification">

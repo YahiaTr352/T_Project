@@ -191,6 +191,22 @@ class CreativeTemplateController extends Controller
         return response()->json(['success' => true, 'message' => 'تم حفظ نوع الدعوة.']);
     }
 
+    public function updateVisibility(Request $request, CreativeTemplate $template): RedirectResponse
+    {
+        $request->validate(['is_hidden' => ['required', 'boolean']]);
+        $isHidden = $request->boolean('is_hidden');
+
+        DB::transaction(function () use ($template, $isHidden) {
+            $template = CreativeTemplate::lockForUpdate()->findOrFail($template->id);
+            abort_unless($template->status === CreativeTemplate::STATUS_APPROVED, 422, 'يمكن تغيير ظهور التصاميم المعتمدة فقط.');
+
+            $template->is_hidden = $isHidden;
+            $template->save();
+        });
+
+        return back();
+    }
+
     public function editLayout(CreativeTemplate $template): View
     {
         abort_unless($template->designMode() === CreativeTemplate::MODE_OVERLAY && $template->invitation_type && $template->image_url, 404);

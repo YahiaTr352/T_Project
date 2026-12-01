@@ -27,7 +27,7 @@ class CreativeTemplateApiController extends Controller
             'editable_only' => 'sometimes|boolean',
             'member_fields' => 'sometimes|boolean',
         ]);
-        $list = CreativeTemplate::approved()->availableInApp($validated['member_fields'] ?? false)
+        $list = CreativeTemplate::visibleInPicker()->availableInApp($validated['member_fields'] ?? false)
             ->when($validated['editable_only'] ?? false, fn ($query) => $query->forEditablePicker())
             ->when(isset($validated['invitation_type']), fn ($query) => $query->where('invitation_type', $validated['invitation_type']))
             ->when(isset($validated['design_mode']), fn ($query) => $query->forDesignMode($validated['design_mode']))

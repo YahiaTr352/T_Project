@@ -92,7 +92,7 @@ class InvitationController extends Controller
         $templates = $this->messages->templates();
 
         $backgrounds = InvitationBackground::approved()->latest()->get();
-        $creatives = CreativeTemplate::approved()->forEditablePicker()->latest()->get();
+        $creatives = CreativeTemplate::visibleInPicker()->forEditablePicker()->latest()->get();
 
         return view('web-site.invitations.send', compact('person', 'groups', 'templates', 'backgrounds', 'creatives'));
     }
@@ -111,7 +111,7 @@ class InvitationController extends Controller
         $person = $request->attributes->get('identity_person');
         $template = CreativeTemplate::query()->where(function ($query) use ($person) {
             $query->where('uploaded_by', $person->id)
-                ->orWhere(fn ($approved) => $approved->approved()->whereNotNull('invitation_type'));
+                ->orWhere(fn ($visible) => $visible->visibleInPicker()->forEditablePicker());
         })->findOrFail($id);
 
         $preview = $creatives->previewImageUrl($template);
@@ -127,7 +127,7 @@ class InvitationController extends Controller
 
     public function creativeSvgSource(int $id, CreativeSvgArtwork $svg): JsonResponse
     {
-        $template = CreativeTemplate::approved()->forEditablePicker()->findOrFail($id);
+        $template = CreativeTemplate::visibleInPicker()->forEditablePicker()->findOrFail($id);
 
         return response()->json($svg->source($template), headers: ['Cache-Control' => 'private, no-store']);
     }

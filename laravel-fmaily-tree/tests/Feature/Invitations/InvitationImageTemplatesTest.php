@@ -75,6 +75,47 @@ class InvitationImageTemplatesTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_admin_can_hide_and_restore_an_approved_design_in_both_image_pickers(): void
+    {
+        $admin = User::factory()->createQuietly();
+        $admin->assignRole(Role::findOrCreate('super_admin', 'web'));
+        $member = $this->person();
+        $template = [
+            'invitation_type' => 'greeting', 'status' => CreativeTemplate::STATUS_APPROVED,
+            'image_path' => 'card.png', 'design_mode' => CreativeTemplate::MODE_READY,
+        ];
+        $creative = CreativeTemplate::create($template + ['name' => 'Member card', 'uploaded_by' => $member->id]);
+        $other = CreativeTemplate::create($template + ['name' => 'Another card']);
+        $pending = CreativeTemplate::create(array_replace($template, ['status' => CreativeTemplate::STATUS_PENDING]));
+        $dashboard = '/dashboard/creative-templates?status=approved&invitation_type=greeting';
+        $visibility = "/dashboard/creative-templates/{$creative->id}/visibility";
+        $picker = '/api/v1/invitations/creatives?editable_only=1&member_fields=1&invitation_type=greeting';
+        $card = 'data-id="'.$creative->id.'" data-type="greeting"';
+
+        $this->actingAs($admin);
+        $this->asIdentity($member);
+        $this->get($dashboard)->assertOk()->assertSee('إخفاء التصميم');
+        $this->get('/invitations/send')->assertOk()->assertSee($card, false);
+        $this->getJson($picker)->assertOk()->assertJsonCount(2, 'data.templates');
+        $this->patchJson("/dashboard/creative-templates/{$pending->id}/visibility", ['is_hidden' => true])->assertUnprocessable();
+
+        $this->from($dashboard)->patch($visibility, ['is_hidden' => '1'])->assertRedirect($dashboard);
+        $this->assertTrue($creative->refresh()->is_hidden);
+        $this->assertSame(CreativeTemplate::STATUS_APPROVED, $creative->status);
+        $this->get($dashboard)->assertOk()->assertSee('Member card')->assertSee('مخفي من قوالب الصور')->assertSee('إظهار التصميم');
+        $this->get('/invitations/send')->assertOk()->assertDontSee($card, false);
+        $this->getJson($picker)->assertOk()->assertJsonCount(1, 'data.templates')->assertJsonPath('data.templates.0.id', $other->id);
+        $this->getJson('/api/v1/invitations/creatives/mine')->assertOk()->assertJsonPath('data.templates.0.id', $creative->id);
+        $this->postJson('/api/v1/invitations/preview', ['template_key' => 'greeting', 'creative_id' => $creative->id])
+            ->assertUnprocessable()->assertJsonPath('code', 'CREATIVE_NOT_AVAILABLE');
+
+        $this->from($dashboard)->patch($visibility, ['is_hidden' => '0'])->assertRedirect($dashboard);
+        $this->assertFalse($creative->refresh()->is_hidden);
+        $this->get($dashboard)->assertOk()->assertDontSee('مخفي من قوالب الصور');
+        $this->get('/invitations/send')->assertOk()->assertSee($card, false);
+        $this->getJson($picker)->assertOk()->assertJsonCount(2, 'data.templates');
+    }
+
     public function test_prepared_artwork_keeps_its_fixed_text_style_from_review_to_delivery(): void
     {
         $member = $this->person();
@@ -428,19 +469,20 @@ class InvitationImageTemplatesTest extends TestCase
             'invitation_type' => 'wedding', 'status' => CreativeTemplate::STATUS_APPROVED, 'image_path' => 'wedding.png',
         ];
 
-        CreativeTemplate::create($template + ['name' => 'Admin wedding']);
+        $adminTemplate = CreativeTemplate::create($template + ['name' => 'Admin wedding']);
         CreativeTemplate::create($template + ['name' => 'Member wedding', 'uploaded_by' => $this->person()->id]);
         CreativeTemplate::create($template + ['name' => 'Former member wedding', 'publication_consented_at' => now()]);
 
         $filtered = '/dashboard/creative-templates?status=approved&invitation_type=wedding';
         $this->get($filtered.'&source=admin')->assertOk()
             ->assertSee('Admin wedding')->assertDontSee('Member wedding')->assertDontSee('Former member wedding')
-            ->assertDontSee('id="visualUploadModal"', false);
+            ->assertDontSee('id="visualUploadModal"', false)->assertDontSee('إخفاء التصميم');
         $this->get($filtered.'&source=members')->assertOk()
             ->assertSee('Member wedding')->assertSee('Former member wedding')->assertDontSee('Admin wedding')
             ->assertSee('status=pending&amp;invitation_type=wedding&amp;source=members', false);
         $this->postJson('/dashboard/creative-templates', ['image' => $this->image(), 'invitation_type' => 'wedding'])
             ->assertForbidden();
+        $this->patchJson("/dashboard/creative-templates/{$adminTemplate->id}/visibility", ['is_hidden' => true])->assertForbidden();
     }
 
     public function test_legacy_wedding_layout_becomes_a_personalized_attachment(): void

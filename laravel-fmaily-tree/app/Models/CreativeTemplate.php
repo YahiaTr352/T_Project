@@ -51,6 +51,7 @@ class CreativeTemplate extends Model
         'text_layout' => 'array',
         'editable_text' => 'array',
         'svg_inspection' => 'array',
+        'is_hidden' => 'boolean',
     ];
 
     protected $hidden = ['svg_path'];
@@ -93,6 +94,11 @@ class CreativeTemplate extends Model
     public function scopeApproved($query)
     {
         return $query->where('status', self::STATUS_APPROVED);
+    }
+
+    public function scopeVisibleInPicker(Builder $query): Builder
+    {
+        return $query->approved()->where('is_hidden', false);
     }
 
     public function scopePending($query)

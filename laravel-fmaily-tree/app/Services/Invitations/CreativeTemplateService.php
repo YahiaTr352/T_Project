@@ -170,7 +170,7 @@ class CreativeTemplateService
         if (! $id) {
             return null;
         }
-        $template = CreativeTemplate::approved()->find($id);
+        $template = CreativeTemplate::visibleInPicker()->find($id);
         if (! $template) {
             throw new InvitationException('القالب المحدد غير متاح.', 'CREATIVE_NOT_AVAILABLE', 422);
         }
