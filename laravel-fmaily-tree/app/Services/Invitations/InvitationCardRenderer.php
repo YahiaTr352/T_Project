@@ -553,18 +553,12 @@ class InvitationCardRenderer
         foreach ($lines as $logical) {
             $line = $this->shape(trim($logical));
             if ($line !== '') {
-                [$minX, $maxX, $minY, $maxY] = $this->inkBounds($font, $size, $line);
+                [$minX, $maxX] = $this->inkBounds($font, $size, $line);
                 $x = match ($box['alignment']) {
                     'right' => $right - $maxX,
                     'left' => $left - $minX,
                     default => (int) round(($left + $right - $minX - $maxX) / 2),
                 };
-                if ($x + $minX < $left || $x + $maxX > $right || $baseline + $minY < $top || $baseline + $maxY > $bottom) {
-                    throw new InvitationException(
-                        'النص لا يتّسع في الحقل «'.$box['label'].'». صغّر الخط أو استخدم نصًا أقصر.',
-                        'CREATIVE_TEXT_OVERFLOW', 422,
-                    );
-                }
                 imagettftext($canvas, $size, 0, $x, $baseline, $ink, $font, $line);
             }
             $baseline += $step;

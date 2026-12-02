@@ -845,6 +845,9 @@ Route::group(['middleware' => ['auth'], 'prefix' => 'dashboard'], function () {
         Route::put('/{template}/text-layout', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'saveLayout'])->name('layout.save')->middleware(['permission:notifications.send']);
         Route::post('/{template}/text-layout/preview', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'previewLayout'])->name('layout.preview')->middleware(['permission:notifications.send', 'throttle:30,1']);
         Route::middleware(['permission:notifications.send'])->group(function () {
+            Route::get('/{template}/edit', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'edit'])->name('edit');
+            Route::post('/{template}/edit', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'saveEdit'])->name('edit.save');
+            Route::get('/{template}/edit/image', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'editImage'])->name('edit.image');
             Route::post('/field-preview', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'previewUploadFields'])
                 ->name('fields.preview')->middleware('throttle:invitation-artwork-preview');
             Route::get('/{template}/svg', [\App\Http\Controllers\admin\CreativeTemplateController::class, 'editSvg'])->name('svg.edit');

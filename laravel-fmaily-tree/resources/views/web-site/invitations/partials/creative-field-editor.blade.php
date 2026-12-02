@@ -5,7 +5,7 @@
         <div>
             <h3>متغيّرات التصميم</h3>
             <p>أضف حقلًا للاسم أو التاريخ أو المكان ليقدر العضو يغيّر قيمته عند استخدام التصميم.</p>
-            <p class="creative-editor-hint" id="creativeEditorIntroHint">اختر صورة، ثم افتح المحرّر لتحديد مكان كل حقل وضبط تنسيقه.</p>
+            <p class="creative-editor-hint" id="creativeEditorIntroHint">{{ ($editingSavedDesign ?? false) ? 'عدّل الحقول المحفوظة أو أضف حقولًا جديدة.' : 'اختر صورة، ثم افتح المحرّر لتحديد مكان كل حقل وضبط تنسيقه.' }}</p>
         </div>
     </div>
     <button id="creativeEditorToggle" type="button" class="creative-editor-button creative-editor-primary"
@@ -66,8 +66,14 @@
                     </div>
                 </div>
                 <div id="creative-tool-format" data-creative-panel="format" hidden>
+                    @if ($editingSavedDesign ?? false)
+                        <label>اسم الحقل <input type="text" maxlength="60" data-field-property="label"></label>
+                    @endif
                     <label>المحاذاة <select data-field-property="alignment"><option value="center">وسط</option><option value="right">يمين</option><option value="left">يسار</option></select></label>
                     <label class="creative-editor-check"><input type="checkbox" data-field-property="bold"> خط عريض</label>
+                    @if ($editingSavedDesign ?? false)
+                        <label class="creative-editor-check"><input type="checkbox" data-field-property="replacePrinted"> استبدال الكتابة الموجودة في الصورة داخل الحقل</label>
+                    @endif
                 </div>
                 <div id="creative-tool-color" data-creative-panel="color" hidden>
                     <div class="creative-editor-swatches" role="group" aria-label="ألوان الخط الجاهزة">

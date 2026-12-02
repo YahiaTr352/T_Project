@@ -3,6 +3,8 @@
     const form = byId('creativeSubmission');
     if (!form) return;
     const adminUpload = form.hasAttribute('data-admin-upload');
+    const editingDesign = form.hasAttribute('data-edit-design');
+    const savedSource = form.dataset.savedSource;
     const upload = byId('submissionImage');
     const editor = byId('creativeFieldEditor');
     const stage = byId('creativeCanvasStage');
@@ -42,6 +44,7 @@
     let dragFrame = null;
     let submitting = false;
     let sampler;
+    let savedFields;
 
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
     const percent = (value) => Math.round(value * 100) / 100;
@@ -53,10 +56,10 @@
     }
 
     function buttons() {
-        upload.disabled = submitting;
+        if (upload) upload.disabled = submitting;
         editorToggle.disabled = !editorReady || submitting;
         add.disabled = !fileReady || fields.length >= 12 || submitting;
-        send.disabled = submitting;
+        send.disabled = submitting || (editingDesign && !fileReady);
         settings.disabled = submitting;
         for (const tool of tools) tool.disabled = !active || submitting;
         stage.toggleAttribute('inert', submitting);
@@ -210,6 +213,7 @@
         for (const input of inputs) {
             const value = active[input.dataset.fieldProperty];
             if (input.type === 'checkbox') input.checked = value;
+            else if (input === sizeInput) input.value = Math.max(1, Math.round(active.fontPixels));
             else input.value = value;
         }
         sizeRange.value = active.fontPixels;
@@ -363,6 +367,62 @@
         buttons();
     }
 
+    function prepareEditorImage() {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 320 / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        sampler = canvas.getContext('2d', { willReadFrequently: true });
+        sampler?.drawImage(image, 0, 0, canvas.width, canvas.height);
+        sizeInput.max = sizeRange.max = Math.min(image.naturalWidth, image.naturalHeight);
+        editorReady = true;
+    }
+
+    async function openSavedDesign(version) {
+        fileReady = true;
+        if (!savedSource || form.hasAttribute('data-saved-svg')) {
+            if (savedSource) {
+                thumbnail.src = savedSource;
+                thumbnail.hidden = false;
+            }
+            editorIntroHint.textContent = form.hasAttribute('data-saved-svg') ? 'تُعدّل حقول هذا الملف في محرّر SVG.' :
+                'اختر صورة بديلة لفتح محرّر المتغيّرات.';
+            buttons();
+            return;
+        }
+        image.src = savedSource;
+        fileReady = false;
+        buttons();
+        try {
+            await image.decode();
+            if (version !== imageVersion) return;
+            prepareEditorImage();
+            fields = Object.entries(JSON.parse(byId('creativeSavedFields').textContent)).map(([key, values]) => {
+                const { fontSize, wrap, ...field } = values;
+                return {
+                    ...field,
+                    id: Number(key.replace('creative_text_', '')),
+                    fontPixels: fontSize * Number(sizeInput.max) / 100,
+                };
+            });
+            nextId = Math.max(0, ...fields.map((field) => field.id)) + 1;
+            savedFields = fieldsPayload();
+            thumbnail.src = savedSource;
+            thumbnail.hidden = false;
+            renderFields();
+            setEditorOpen(true);
+            select(fields[0] ?? null);
+            status('submissionStatus', '');
+        } catch {
+            if (version !== imageVersion) return;
+            editorReady = false;
+            setEditorOpen(false);
+            status('submissionStatus', 'تعذّر فتح التصميم المحفوظ.', true);
+        }
+        fileReady = true;
+        buttons();
+    }
+
     async function openFile() {
         const version = ++imageVersion;
         if (fileUrl) URL.revokeObjectURL(fileUrl);
@@ -377,13 +437,19 @@
         thumbnail.hidden = true;
         thumbnail.removeAttribute('src');
         image.removeAttribute('src');
-        editorIntroHint.textContent = 'اختر صورة، ثم افتح المحرّر لتحديد مكان كل حقل وضبط تنسيقه.';
+        editorIntroHint.textContent = editingDesign ? 'عدّل الحقول المحفوظة أو أضف حقولًا جديدة.' :
+            'اختر صورة، ثم افتح المحرّر لتحديد مكان كل حقل وضبط تنسيقه.';
         zoom.value = '100';
         clearStatus();
         syncSettings();
         renderFields();
         const file = upload.files[0];
-        byId('submissionFileName').textContent = file?.name || (adminUpload ? 'اختر صورة التصميم' : 'اختر صورة تصميمك');
+        byId('submissionFileName').textContent = file?.name || (editingDesign ? 'اختر صورة بديلة (اختياري)' :
+            adminUpload ? 'اختر صورة التصميم' : 'اختر صورة تصميمك');
+        if (!file && editingDesign) {
+            await openSavedDesign(version);
+            return;
+        }
         if (!file) return;
         if (file.size > 16 * 1024 * 1024) {
             status('submissionStatus', 'اختر صورة حجمها ١٦ ميغابايت أو أقل.', true);
@@ -406,16 +472,8 @@
                 editorIntroHint.textContent = 'حقول SVG بتنعرف من النصوص الموجودة بالملف عند مراجعته.';
             } else {
                 thumbnail.src = fileUrl;
-                editorReady = true;
+                prepareEditorImage();
                 editorIntroHint.textContent = 'صورتك جاهزة. افتح المحرّر إذا بدّك تضيف متغيّرات.';
-                const canvas = document.createElement('canvas');
-                const scale = Math.min(1, 320 / Math.max(image.naturalWidth, image.naturalHeight));
-                canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-                canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-                sampler = canvas.getContext('2d', { willReadFrequently: true });
-                sampler?.drawImage(image, 0, 0, canvas.width, canvas.height);
-                const shortSide = Math.min(image.naturalWidth, image.naturalHeight);
-                sizeInput.max = sizeRange.max = shortSide;
             }
             buttons();
         } catch {
@@ -427,7 +485,7 @@
         const shortSide = Math.min(image.naturalWidth, image.naturalHeight);
         return JSON.stringify(fields.map(({ fontPixels, ...field }) => ({
             ...field,
-            fontSize: Math.round(fontPixels * 100000 / shortSide) / 1000,
+            fontSize: Math.round(fontPixels * 1000000 / shortSide) / 10000,
         })));
     }
 
@@ -455,7 +513,7 @@
         return result.proof;
     }
 
-    upload.addEventListener('change', () => void openFile());
+    upload?.addEventListener('change', () => void openFile());
     const dropzone = form.querySelector('[data-creative-dropzone]');
     if (dropzone) {
         dropzone.addEventListener('dragover', (event) => {
@@ -616,7 +674,9 @@
     }
     async function submitDesign() {
         const data = new FormData(form);
-        const fieldsJson = fields.length ? fieldsPayload() : null;
+        const editingOriginal = editingDesign && !upload.files.length;
+        const currentFields = editorReady && (editingOriginal || fields.length) ? fieldsPayload() : null;
+        const fieldsJson = editingOriginal && currentFields === savedFields ? null : currentFields;
         submitting = true;
         buttons();
         const fallback = adminUpload ? 'تعذّر حفظ القالب. حاول مرة أخرى.' : 'تعذّر إرسال التصميم. حاول مرة أخرى.';
@@ -624,7 +684,7 @@
         try {
             if (fieldsJson) {
                 data.set('fields', fieldsJson);
-                data.set('proof', await prepareFields(fieldsJson));
+                if (!editingDesign) data.set('proof', await prepareFields(fieldsJson));
             }
             const response = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: data });
             const result = await responseData(response, fallback);
@@ -671,5 +731,7 @@
         }
         await submitDesign();
     });
+    showTool(null);
     buttons();
+    if (editingDesign) void openSavedDesign(imageVersion);
 })();

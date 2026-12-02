@@ -59,6 +59,10 @@ class CreativeSvgArtworkTest extends TestCase
         $template->refresh();
         $this->assertSame('approved', $template->status);
         Storage::disk('public')->assertExists($template->image_path);
+        $this->get('/dashboard/creative-templates?status=approved')->assertOk()
+            ->assertSee('href="/dashboard/creative-templates/'.$template->id.'/edit" class="btn btn-primary btn-sm"', false);
+        $this->get("/dashboard/creative-templates/{$template->id}/edit")->assertOk()
+            ->assertSee('href="'.$review.'?editing=1"', false);
 
         $recipient = $this->identity();
         $this->identity($member);
@@ -252,11 +256,56 @@ class CreativeSvgArtworkTest extends TestCase
         $this->assertSame(CreativeTemplate::STATUS_APPROVED, $template->status);
         $this->assertNull($template->uploaded_by);
         Storage::disk('public')->assertExists($template->editable_image_path);
+        $edit = "/dashboard/creative-templates/{$id}/edit";
         $this->get('/dashboard/creative-templates?status=approved&source=admin')
-            ->assertOk()->assertSee('data-visual-preview-fields=', false)->assertSee('اسم المدعو');
+            ->assertOk()->assertSee('data-visual-preview-fields=', false)->assertSee('اسم المدعو')
+            ->assertSee('href="'.$edit.'" class="btn btn-primary btn-sm"', false);
+        $this->get($edit)->assertOk()->assertSee('data-saved-source="'.$edit.'/image"', false)
+            ->assertSee('id="visualUploadModal"', false)
+            ->assertSee('id="submissionImage"', false)
+            ->assertSee('value="قالب من الإدارة"', false)
+            ->assertSee('id="creativeSavedFields"', false)
+            ->assertViewHas('fields', $template->editable_text);
+        $this->get($edit.'/image')->assertOk();
+
+        $updatedFields = json_decode($fields, true);
+        $overflowingText = str_repeat('سارة ', 12).'سارة';
+        $updatedFields[0]['text'] = $overflowingText;
+        $updatedFields[0]['x'] = 40;
+        $updatedFields[0]['height'] = 2;
+        $updatedFields[0]['fontSize'] = 21.3;
+        $metadata = ['name' => 'قالب معدّل', 'invitation_type' => 'greeting'];
+        $updated = $metadata + ['fields' => json_encode($updatedFields), 'revision' => $template->editRevision()];
+        $this->postJson($edit, $updated)->assertOk()
+            ->assertJsonPath('redirect_url', '/dashboard/creative-templates?status=approved');
+        $saved = $template->fresh();
+        $this->assertSame(CreativeTemplate::MODE_WEB_ARTWORK, $saved->designMode());
+        $this->assertSame(CreativeTemplate::STATUS_APPROVED, $saved->status);
+        $this->assertSame($overflowingText, $saved->editable_text['creative_text_1']['text']);
+        $this->assertEquals(21.3, $saved->editable_text['creative_text_1']['fontSize']);
+        $this->assertEquals(40, $saved->editable_text['creative_text_1']['x']);
+        $this->get($edit)->assertOk()->assertViewHas('fields', $saved->editable_text);
+        $this->assertSame($template->image_path, $saved->image_path);
+        $this->assertDatabaseCount('creative_templates', 1);
+        Storage::disk('public')->assertMissing($template->editable_image_path)->assertExists($saved->editable_image_path);
+        $this->postJson($edit, $updated)->assertConflict();
+
         $this->identity($member);
         $this->getJson('/api/v1/invitations/creatives?editable_only=1&member_fields=1')
-            ->assertOk()->assertJsonPath('data.templates.0.id', $id);
+            ->assertOk()->assertJsonPath('data.templates.0.id', $id)
+            ->assertJsonPath('data.templates.0.editable_text_fields.0.default_text', $overflowingText);
+
+        $this->editor();
+        $renamed = ['name' => 'تصميم الزفاف', 'invitation_type' => 'wedding'];
+        $this->postJson($edit, $renamed + ['revision' => $saved->editRevision()])->assertOk();
+        $reclassified = $saved->fresh();
+        $this->assertSame($renamed['name'], $reclassified->name);
+        $this->assertSame($renamed['invitation_type'], $reclassified->invitation_type);
+        $this->assertSame($saved->editable_text, $reclassified->editable_text);
+        $clear = $renamed + ['fields' => '[]', 'revision' => $reclassified->editRevision()];
+        $this->postJson($edit, $clear)->assertOk();
+        $this->assertNull($template->fresh()->editable_text);
+        Storage::disk('public')->assertMissing($saved->editable_image_path);
     }
 
     public function test_admin_upload_detects_svg_without_choosing_a_mode(): void
@@ -271,6 +320,63 @@ class CreativeSvgArtworkTest extends TestCase
         $this->assertSame(CreativeTemplate::MODE_SVG, $template->designMode());
         $this->assertSame(CreativeTemplate::STATUS_PENDING, $template->status);
         $this->assertSame(route('dashboard.creatives.svg.edit', $template, absolute: false), $redirect);
+    }
+
+    public function test_shared_edit_form_can_replace_designs_without_changing_their_review_status(): void
+    {
+        $this->editor();
+        foreach ([CreativeTemplate::STATUS_PENDING, CreativeTemplate::STATUS_REJECTED] as $status) {
+            $path = $this->png()->store('creative-templates', 'public');
+            $template = CreativeTemplate::create([
+                'name' => 'التصميم الأصلي', 'image_path' => $path, 'invitation_type' => 'greeting',
+                'status' => $status, 'design_mode' => CreativeTemplate::MODE_READY,
+            ])->refresh();
+            $edit = "/dashboard/creative-templates/{$template->id}/edit";
+            $this->get('/dashboard/creative-templates?status='.$status)->assertOk()->assertSee('href="'.$edit.'"', false);
+            $this->get($edit)->assertOk()->assertSee('value="التصميم الأصلي"', false)
+                ->assertSee('value="greeting" selected', false)
+                ->assertSee('name="revision" value="'.$template->editRevision().'"', false)
+                ->assertSee('حفظ التعديلات');
+
+            $replacement = $this->png(0xfefef0);
+            $this->postJson($edit, [
+                'name' => 'التصميم المعدّل', 'invitation_type' => 'wedding',
+                'revision' => $template->editRevision(), 'image' => $replacement,
+            ])->assertOk()->assertJsonPath('redirect_url', '/dashboard/creative-templates?status='.$status);
+            $template->refresh();
+            $this->assertSame($status, $template->status);
+            $this->assertSame('التصميم المعدّل', $template->name);
+            $this->assertSame('wedding', $template->invitation_type);
+            Storage::disk('public')->assertMissing($path)->assertExists($template->image_path);
+        }
+    }
+
+    public function test_draft_svg_can_be_replaced_and_edited_without_being_approved(): void
+    {
+        $this->editor();
+        $this->postJson('/dashboard/creative-templates', [
+            'image' => $this->svg('<text x="100" y="80" font-family="Tajawal">قبل التعديل</text>'),
+            'invitation_type' => 'greeting',
+        ])->assertCreated();
+        $template = CreativeTemplate::sole();
+        $edit = "/dashboard/creative-templates/{$template->id}/edit";
+        $review = "/dashboard/creative-templates/{$template->id}/svg";
+        $svgPath = $template->svg_path;
+
+        $this->postJson($edit, [
+            'revision' => $template->editRevision(), 'name' => 'تصميم بديل', 'invitation_type' => 'greeting',
+            'image' => $this->svg('<text x="100" y="80" font-family="Tajawal">بعد التعديل</text>'),
+        ])->assertOk()->assertJsonPath('redirect_url', $review.'?editing=1');
+        $template->refresh();
+        Storage::disk('local')->assertMissing($svgPath)->assertExists($template->svg_path);
+        $this->get($review.'?editing=1')->assertOk()->assertSee('حفظ القالب');
+
+        $this->postJson($review.'?editing=1', [
+            'revision' => $template->editRevision(),
+            'fields' => ['creative_text_1' => ['label' => 'اسم المدعو', 'sample' => 'سارة', 'x' => 20, 'y' => 40, 'width' => 50, 'height' => 8]],
+            'original' => $this->png(), 'preview' => $this->png(0xe8d5bf),
+        ])->assertOk()->assertJsonPath('redirect_url', '/dashboard/creative-templates?status=pending');
+        $this->assertSame(CreativeTemplate::STATUS_PENDING, $template->fresh()->status);
     }
 
     public function test_mobile_member_fields_are_reviewed_in_dashboard_and_can_be_used_in_the_app(): void

@@ -220,15 +220,70 @@ class CreativeTemplateController extends Controller
     {
         $this->requireArtwork($template);
         $fields = $template->editable_text ?? [];
+        if ($template->usesArtworkFieldEditor()) {
+            return $this->edit($template);
+        }
 
         return view('dashboard.creative-templates.review-artwork', compact('template', 'fields'));
     }
 
-    public function editSvg(CreativeTemplate $template): View
+    public function edit(CreativeTemplate $template): View
+    {
+        $imagePath = $template->image_path;
+        $source = $imagePath && ! filter_var($imagePath, FILTER_VALIDATE_URL) && Storage::disk('public')->exists($imagePath)
+            ? route('dashboard.creatives.edit.image', $template, absolute: false) : null;
+        $fields = $template->designMode() === CreativeTemplate::MODE_SVG ? [] : ($template->editable_text ?? []);
+        if ($template->designMode() === CreativeTemplate::MODE_ARTWORK) {
+            $fields = array_map(fn (array $field) => $field + ['replacePrinted' => true], $fields);
+        }
+
+        return view('dashboard.creative-templates.edit-fields', compact('template', 'source', 'fields'));
+    }
+
+    public function editImage(CreativeTemplate $template): StreamedResponse
+    {
+        $disk = Storage::disk('public');
+        abort_unless($template->image_path && ! filter_var($template->image_path, FILTER_VALIDATE_URL)
+            && $disk->exists($template->image_path), 404);
+
+        return $disk->response($template->image_path, headers: ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function saveEdit(Request $request, CreativeTemplate $template, CreativeArtworkReview $review, CreativeSvgArtwork $svg): JsonResponse
+    {
+        $image = $request->file('image');
+        $isSvg = $image instanceof UploadedFile && ($image->getMimeType() === 'image/svg+xml'
+            || strtolower($image->getClientOriginalExtension()) === 'svg');
+        $validated = $request->validate([
+            'name' => 'present|nullable|string|max:255',
+            'invitation_type' => [$isSvg ? 'required' : 'present', 'nullable', Rule::in(array_column(config('invitation_templates.templates', []), 'key'))],
+            'image' => $isSvg ? CreativeSvgArtwork::UPLOAD_RULES : str_replace('required|', 'sometimes|', CreativeTemplateService::ARTWORK_RULES),
+            'fields' => $isSvg ? 'prohibited' : 'sometimes|required|string|json|max:30000',
+            'revision' => 'required|string|regex:/^[a-f0-9]{64}$/',
+        ]);
+        $metadata = array_intersect_key($validated, array_flip(['name', 'invitation_type']));
+
+        try {
+            $saved = $isSvg
+                ? $svg->replaceSource($template, $image, $metadata, $validated['revision'])
+                : $review->updateDesign($template, $metadata, $image, $validated['fields'] ?? null, $validated['revision']);
+        } catch (InvitationException $error) {
+            return response()->json(['message' => $error->getMessage(), 'code' => $error->errorCode], $error->httpStatus);
+        }
+
+        $redirect = $isSvg
+            ? route('dashboard.creatives.svg.edit', ['template' => $saved, 'editing' => 1], absolute: false)
+            : route('dashboard.creatives.index', ['status' => $saved->status], absolute: false);
+
+        return response()->json(['redirect_url' => $redirect]);
+    }
+
+    public function editSvg(Request $request, CreativeTemplate $template): View
     {
         abort_unless($template->designMode() === CreativeTemplate::MODE_SVG, 404);
+        $editing = $request->boolean('editing');
 
-        return view('dashboard.creative-templates.review-svg', compact('template'));
+        return view('dashboard.creative-templates.review-svg', compact('template', 'editing'));
     }
 
     public function svgSource(CreativeTemplate $template, CreativeSvgArtwork $svg): JsonResponse
@@ -238,7 +293,8 @@ class CreativeTemplateController extends Controller
 
     public function saveSvg(Request $request, CreativeTemplate $template, CreativeSvgArtwork $svg): JsonResponse
     {
-        abort_unless($template->svgReadyForReview() && $template->status !== CreativeTemplate::STATUS_REJECTED, 422, 'راجع التنبيهات الظاهرة في فحص SVG.');
+        $editing = $request->boolean('editing');
+        abort_unless($template->svgReadyForReview() && ($editing || $template->status !== CreativeTemplate::STATUS_REJECTED), 422, 'راجع التنبيهات الظاهرة في فحص SVG.');
         $validated = $request->validate([
             'fields' => 'required|array|min:1|max:12',
             'fields.*' => 'required|array',
@@ -247,12 +303,12 @@ class CreativeTemplateController extends Controller
             'revision' => 'nullable|string|regex:/^[a-f0-9]{64}$/',
         ]);
         try {
-            $svg->save($template, $request->user(), $validated['fields'], $request->file('original'), $request->file('preview'), $validated['revision'] ?? null);
+            $saved = $svg->save($template, $request->user(), $validated['fields'], $request->file('original'), $request->file('preview'), $validated['revision'] ?? null, $editing);
         } catch (InvitationException $error) {
             return response()->json(['message' => $error->getMessage()], $error->httpStatus);
         }
 
-        return response()->json(['redirect_url' => route('dashboard.creatives.index', ['status' => 'approved'], absolute: false)]);
+        return response()->json(['redirect_url' => route('dashboard.creatives.index', ['status' => $saved->status], absolute: false)]);
     }
 
     public function artworkSource(CreativeTemplate $template): StreamedResponse
@@ -305,7 +361,7 @@ class CreativeTemplateController extends Controller
 
     private function requireArtwork(CreativeTemplate $template): void
     {
-        abort_unless($template->canPrepareArtwork() && $template->status !== CreativeTemplate::STATUS_REJECTED, 404);
+        abort_unless($template->canEditArtwork(), 404);
     }
 
     public function saveLayout(Request $request, CreativeTemplate $template): RedirectResponse|JsonResponse

@@ -178,6 +178,25 @@ class CreativeTemplate extends Model
             && ! filter_var($this->image_path, FILTER_VALIDATE_URL);
     }
 
+    public function usesArtworkFieldEditor(): bool
+    {
+        return $this->status === self::STATUS_APPROVED && $this->image_path
+            && ! filter_var($this->image_path, FILTER_VALIDATE_URL)
+            && (in_array($this->designMode(), [self::MODE_WEB_ARTWORK, self::MODE_READY], true)
+                || ($this->designMode() === self::MODE_OVERLAY && $this->invitation_type === null));
+    }
+
+    public function canEditArtwork(): bool
+    {
+        return $this->usesArtworkFieldEditor()
+            || ($this->status !== self::STATUS_REJECTED && $this->canPrepareArtwork());
+    }
+
+    public function editRevision(): string
+    {
+        return hash('sha256', serialize($this->getRawOriginal()));
+    }
+
     public function svgReadyForReview(): bool
     {
         return $this->designMode() === self::MODE_SVG && $this->svg_path

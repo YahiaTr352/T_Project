@@ -17,9 +17,12 @@
         <p class="alert alert-warning">بانتظار موافقة صاحب التصميم على عرضه.</p>
     @endif
 
-    <form id="svgReview" method="post" action="{{ route('dashboard.creatives.svg.save', $template, absolute: false) }}"
+    <form id="svgReview" method="post" action="{{ route('dashboard.creatives.svg.save', ['template' => $template] + ($editing ? ['editing' => 1] : []), absolute: false) }}"
         data-source="{{ route('dashboard.creatives.svg.source', $template, absolute: false) }}" data-fonts="{{ asset('fonts') }}">
         @csrf
+        @if ($editing)
+            <input type="hidden" name="revision" value="{{ $template->editRevision() }}">
+        @endif
         <p id="svgReviewStatus" role="status">جارٍ فتح التصميم…</p>
         @if ($template->svgReadyForReview())
             <p class="notif-muted">اختر الحقول المسموح للعضو بتعديلها وجرّب نصًا فيها بالخط والمقاس الأصليين.</p>
@@ -41,9 +44,9 @@
                 <div id="svgReviewFields"></div>
                 <div class="d-flex flex-wrap" style="gap:.6rem">
                     <button id="svgReviewTry" type="button" class="btn btn-outline-primary" disabled>معاينة النص البديل</button>
-                    @if (! $template->awaitsPublicationConsent() && $template->status !== 'rejected' && $template->invitation_type)
+                    @if ($template->invitation_type && ($editing || (! $template->awaitsPublicationConsent() && $template->status !== 'rejected')))
                         <button id="svgReviewSave" type="submit" class="btn btn-success" disabled>
-                            {{ $template->status === 'approved' ? 'حفظ القالب' : 'اعتماد القالب' }}
+                            {{ $editing || $template->status === 'approved' ? 'حفظ القالب' : 'اعتماد القالب' }}
                         </button>
                     @endif
                 </div>

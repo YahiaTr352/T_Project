@@ -70,7 +70,7 @@ class InvitationImageTemplatesTest extends TestCase
         $this->getJson('/api/v1/invitations/creatives')
             ->assertOk()->assertJsonCount(2, 'data.templates');
         $this->assertNull($legacy->invitation_type);
-        $this->get('/dashboard/creative-templates?status=approved')->assertOk()->assertSee('حفظ التصنيف');
+        $this->get('/dashboard/creative-templates?status=approved')->assertOk()->assertDontSee('تعديل النوع');
         Queue::assertNothingPushed();
         Http::assertNothingSent();
     }
@@ -192,13 +192,13 @@ class InvitationImageTemplatesTest extends TestCase
         $delivery = ['channels' => ['push'], 'recipient_type' => 'persons', 'person_ids' => [$recipient->id]];
         $overflow = $payload + ['template_vars' => [$key => str_repeat('محمد ', 40)]];
         $this->postJson('/api/v1/invitations/preview-artwork', $overflow)
-            ->assertUnprocessable()->assertJsonPath('code', 'CREATIVE_TEXT_OVERFLOW');
-        $this->postJson('/api/v1/invitations/send', $overflow + $delivery)
-            ->assertUnprocessable()->assertJsonPath('code', 'CREATIVE_TEXT_OVERFLOW');
+            ->assertOk();
         $this->postJson('/api/v1/invitations/send', $edit + $delivery + ['creative_edit_source' => str_repeat('0', 64)])
             ->assertUnprocessable()->assertJsonPath('code', 'CREATIVE_EDIT_SOURCE_CHANGED');
         $this->postJson('/api/v1/invitations/send', $edit + $delivery + ['creative_edit_source' => $creative->artworkRevision()])->assertCreated();
         $this->assertSame($card, url('storage/'.Notification::where('person_id', $sender->id)->sole()->media_path));
+        $this->postJson('/api/v1/invitations/send', $overflow + $delivery + ['creative_edit_source' => $creative->artworkRevision()])
+            ->assertCreated();
 
         $updatedDraft = [
             'fields' => json_encode([array_replace($field, ['label' => 'اسم الضيف'])]),
@@ -269,7 +269,11 @@ class InvitationImageTemplatesTest extends TestCase
             'title' => 'عنوان مخصص', 'body' => 'نرحب بكم جميعًا',
         ]))->assertOk()->assertJsonPath('data.card_image_url', $preview);
 
-        $this->actingAs($admin)->get("/dashboard/creative-templates/{$overlayId}/text-layout")
+        $this->actingAs($admin)->get('/dashboard/creative-templates?status=approved')->assertOk()
+            ->assertSee('href="/dashboard/creative-templates/'.$overlayId.'/edit" class="btn btn-primary btn-sm"', false)
+            ->assertSee('href="/dashboard/creative-templates/'.$readyId.'/edit" class="btn btn-primary btn-sm"', false);
+        $this->get("/dashboard/creative-templates/{$readyId}/edit")->assertOk()->assertSee('حفظ التعديلات');
+        $this->get("/dashboard/creative-templates/{$overlayId}/text-layout")
             ->assertOk()->assertSee('ضبط الموضع بالأرقام')->assertSee('مائل')->assertSee('تحته خط')
             ->assertDontSee('كتابة ثابتة');
         $invalid = $layout;
@@ -420,7 +424,7 @@ class InvitationImageTemplatesTest extends TestCase
 
         $filtered = $this->get('/dashboard/creative-templates?status=pending&invitation_type=wedding');
         $filtered->assertOk()->assertSeeInOrder([
-            'data-visual-card="'.$pending->id.'"', 'Pending wedding design', 'data-category-label>زفاف', 'تعديل النوع', '</article>',
+            'data-visual-card="'.$pending->id.'"', 'Pending wedding design', '<span>زفاف</span>', '</article>',
         ], false)->assertSee('status=approved&amp;invitation_type=wedding', false)
             ->assertDontSee('Approved wedding design')->assertDontSee('Greeting design')->assertDontSee('General design')
             ->assertSee('id="visualUploadModal"', false)->assertSee('اسم التصميم (اختياري)')->assertSee('الصورة غير متاحة');

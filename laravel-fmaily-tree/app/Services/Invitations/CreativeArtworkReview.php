@@ -24,7 +24,7 @@ class CreativeArtworkReview
 
     public function previewUpload(Person|User $actor, UploadedFile $file, string $input): array
     {
-        [$fields, $samples] = $this->fields($input, memberUpload: true);
+        [$fields, $samples] = $this->fields($input, freeform: true);
         $bytes = $file->get();
         $cleaned = $this->artwork->prepareUpload($bytes, $fields);
         $draft = new CreativeTemplate([
@@ -55,7 +55,7 @@ class CreativeArtworkReview
         $fields = $path = null;
         $disk = Storage::disk('public');
         if ($input !== null) {
-            [$fields, $samples] = $this->fields($input, memberUpload: true);
+            [$fields, $samples] = $this->fields($input, freeform: true);
             $bytes = $file->get();
             if (! $proof || ! hash_equals($this->uploadProof($actor, $bytes, $fields, $samples), $proof)) {
                 throw new InvitationException('تعذّر التحقق من آخر تعديلات التصميم. أعد محاولة الحفظ.', 'CREATIVE_ARTWORK_PREVIEW_REQUIRED');
@@ -99,13 +99,97 @@ class CreativeArtworkReview
         return hash_hmac('sha256', serialize([$owner, hash('sha256', $bytes), $fields, $samples]), (string) config('app.key'));
     }
 
+    public function updateDesign(CreativeTemplate $template, array $metadata, ?UploadedFile $file, ?string $input, string $revision): CreativeTemplate
+    {
+        [$fields] = $input === null ? [null] : $this->fields($input, freeform: true, allowEmpty: true);
+        $disk = Storage::disk('public');
+        $imagePath = $preparedPath = null;
+        $previous = [];
+
+        try {
+            $saved = DB::transaction(function () use ($template, $metadata, $file, $fields, $revision, $disk, &$imagePath, &$preparedPath, &$previous) {
+                $template = CreativeTemplate::lockForUpdate()->findOrFail($template->id);
+                if (! hash_equals($template->editRevision(), $revision)) {
+                    throw new InvitationException('تغيّر التصميم. افتحه مجددًا قبل الحفظ.', 'CREATIVE_EDIT_CHANGED', 409);
+                }
+
+                if ($template->invitation_type !== $metadata['invitation_type']) {
+                    $metadata['text_layout'] = CreativeTextLayout::reclassify($template, $metadata['invitation_type']);
+                }
+                if ($file === null && $fields === null) {
+                    $template->update($metadata);
+
+                    return $template;
+                }
+
+                if ($file === null && $template->designMode() === CreativeTemplate::MODE_SVG) {
+                    throw new InvitationException('استخدم محرّر SVG لتعديل حقول الملف.', 'CREATIVE_IMAGE_INVALID');
+                }
+                if ($file !== null) {
+                    $imagePath = $file->store('creative-templates', 'public');
+                    if (! $imagePath) {
+                        throw new InvitationException('تعذّر حفظ صورة التصميم.', 'CREATIVE_IMAGE_STORAGE');
+                    }
+                    $previous['image'] = $template->image_path;
+                    $previous['svg'] = $template->svg_path;
+                }
+                if ($fields) {
+                    $bytes = $file?->get() ?? $this->readOriginal($template);
+                    $background = $this->artwork->prepareUpload($bytes, $fields);
+                    $draft = clone $template;
+                    $draft->image_path = $imagePath ?? $template->image_path;
+                    $draft->invitation_type = $metadata['invitation_type'];
+                    $draft->design_mode = CreativeTemplate::MODE_WEB_ARTWORK;
+                    $draft->editable_text = $fields;
+                    if (! $this->renderer->renderEditableArtwork($draft, inlinePreview: true, cleaned: $background)) {
+                        throw new InvitationException('تعذّر إنشاء معاينة التصميم.', 'CREATIVE_RENDER_FAILED');
+                    }
+                    $preparedPath = 'creative-templates/prepared/'.Str::uuid().'.png';
+                    if (! $disk->put($preparedPath, $this->encode($background))) {
+                        throw new InvitationException('تعذّر حفظ خلفية القالب.', 'CREATIVE_RENDER_FAILED');
+                    }
+                }
+
+                $previous['prepared'] = $template->editable_image_path;
+                $template->update(array_merge($metadata, [
+                    'image_path' => $imagePath ?? $template->image_path,
+                    'editable_image_path' => $preparedPath,
+                    'editable_text' => $fields ?: null,
+                    'design_mode' => $fields ? CreativeTemplate::MODE_WEB_ARTWORK : CreativeTemplate::MODE_READY,
+                    'text_layout' => null,
+                    'svg_path' => null,
+                    'svg_inspection' => null,
+                ]));
+
+                return $template;
+            });
+        } catch (\Throwable $error) {
+            $disk->delete(array_filter([$imagePath, $preparedPath]));
+            throw $error;
+        }
+
+        $disk->delete(array_values(array_filter([
+            $previous['image'] ?? null, $previous['prepared'] ?? null,
+        ], fn ($path) => $path && str_starts_with($path, 'creative-templates/'))));
+        if (! empty($previous['svg'])) {
+            Storage::disk('local')->delete($previous['svg']);
+        }
+
+        return $saved;
+    }
+
     public function preview(CreativeTemplate $template, string $input, ?string $background, bool $reuseBackground): array
     {
-        [$fields, $samples] = $this->fields($input);
+        $fieldEditor = $template->usesArtworkFieldEditor();
+        [$fields, $samples] = $this->fields($input, freeform: $fieldEditor, allowEmpty: $fieldEditor);
+        if ($fieldEditor && ! $fields) {
+            return ['proof' => $this->proof($template, $fields, $samples, null)];
+        }
+
         $background = $this->background($template, $background, $reuseBackground);
-        $cleaned = $this->artwork->prepareTemplateBackground($template, $fields, $background);
+        $cleaned = $this->prepareBackground($template, $fields, $background);
         $draft = clone $template;
-        $draft->design_mode = CreativeTemplate::MODE_ARTWORK;
+        $draft->design_mode = $fieldEditor ? CreativeTemplate::MODE_WEB_ARTWORK : CreativeTemplate::MODE_ARTWORK;
         $draft->editable_text = $fields;
         $image = $this->renderer->renderEditableArtwork($draft, $samples, inlinePreview: true, cleaned: $cleaned);
         if (! $image) {
@@ -117,7 +201,8 @@ class CreativeArtworkReview
 
     public function save(CreativeTemplate $template, User $reviewer, string $input, ?string $background, bool $reuseBackground, string $proof): CreativeTemplate
     {
-        [$fields, $samples] = $this->fields($input);
+        $fieldEditor = $template->usesArtworkFieldEditor();
+        [$fields, $samples] = $this->fields($input, freeform: $fieldEditor, allowEmpty: $fieldEditor);
         $disk = Storage::disk('public');
         $path = 'creative-templates/prepared/'.Str::uuid().'.png';
         $previous = null;
@@ -125,23 +210,30 @@ class CreativeArtworkReview
         try {
             $result = DB::transaction(function () use ($template, $reviewer, $fields, $samples, $background, $reuseBackground, $proof, $disk, $path, &$previous) {
                 $template = CreativeTemplate::lockForUpdate()->findOrFail($template->id);
-                $background = $this->background($template, $background, $reuseBackground);
-                if (! $template->canPrepareArtwork() || $template->status === CreativeTemplate::STATUS_REJECTED
+                $background = $fields ? $this->background($template, $background, $reuseBackground) : null;
+                if (! $template->canEditArtwork()
                     || ! hash_equals($this->proof($template, $fields, $samples, $background), $proof)) {
                     throw new InvitationException('تغيّر القالب أو الحقول. أعد فتح القالب ثم حاول الحفظ.', 'CREATIVE_ARTWORK_PREVIEW_REQUIRED');
                 }
 
-                $cleaned = $this->artwork->prepareTemplateBackground($template, $fields, $background);
-                if (! $disk->put($path, $this->encode($cleaned))) {
-                    throw new InvitationException('تعذّر حفظ خلفية القالب.', 'CREATIVE_RENDER_FAILED');
+                if ($fields) {
+                    $cleaned = $this->prepareBackground($template, $fields, $background);
+                    if (! $disk->put($path, $this->encode($cleaned))) {
+                        throw new InvitationException('تعذّر حفظ خلفية القالب.', 'CREATIVE_RENDER_FAILED');
+                    }
                 }
 
+                $fieldEditor = $template->usesArtworkFieldEditor();
                 $previous = $template->editable_image_path;
                 $template->update([
-                    'editable_image_path' => $path,
-                    'editable_text' => $fields,
-                    'design_mode' => CreativeTemplate::MODE_ARTWORK,
-                    'text_layout' => null,
+                    'editable_image_path' => $fields ? $path : null,
+                    'editable_text' => $fields ?: null,
+                    'design_mode' => match (true) {
+                        ! $fields => $template->design_mode,
+                        $fieldEditor => CreativeTemplate::MODE_WEB_ARTWORK,
+                        default => CreativeTemplate::MODE_ARTWORK,
+                    },
+                    'text_layout' => $fields ? null : $template->text_layout,
                 ]);
 
                 return $template->status === CreativeTemplate::STATUS_PENDING
@@ -173,16 +265,36 @@ class CreativeArtworkReview
         return $stored;
     }
 
-    private function fields(string $input, bool $memberUpload = false): array
+    private function prepareBackground(CreativeTemplate $template, array $fields, ?string $background): GdImage
     {
-        $extra = $memberUpload ? ',replacePrinted' : '';
+        if ($template->usesArtworkFieldEditor() && $background === null) {
+            return $this->artwork->prepareUpload($this->readOriginal($template), $fields);
+        }
+
+        return $this->artwork->prepareTemplateBackground($template, $fields, $background);
+    }
+
+    private function readOriginal(CreativeTemplate $template): string
+    {
+        $path = $template->image_path;
+        $bytes = $path && ! filter_var($path, FILTER_VALIDATE_URL) ? Storage::disk('public')->get($path) : null;
+        if ($bytes === null) {
+            throw new InvitationException('الصورة الأصلية غير متاحة للتعديل.', 'CREATIVE_IMAGE_UNAVAILABLE');
+        }
+
+        return $bytes;
+    }
+
+    private function fields(string $input, bool $freeform = false, bool $allowEmpty = false): array
+    {
+        $extra = $freeform ? ',replacePrinted' : '';
         $validated = Validator::make(['fields' => json_decode($input, true)], [
-            'fields' => 'required|array|min:1|max:12',
+            'fields' => $allowEmpty ? 'present|array|max:12' : 'required|array|min:1|max:12',
             'fields.*' => 'required|array:id,label,text,sample,x,y,width,height,fontFamily,fontSize,bold,alignment,color,sourceColor'.$extra,
             'fields.*.id' => 'required|integer|between:1,999999|distinct',
             'fields.*.label' => 'required|string|max:60',
             'fields.*.text' => 'required|string|max:255',
-            'fields.*.sample' => $memberUpload ? 'nullable|string|max:255' : 'required|string|max:255',
+            'fields.*.sample' => $freeform ? 'nullable|string|max:255' : 'required|string|max:255',
             'fields.*.x' => 'required|numeric|between:0,99',
             'fields.*.y' => 'required|numeric|between:0,99',
             'fields.*.width' => 'required|numeric|between:1,100',
@@ -209,13 +321,13 @@ class CreativeArtworkReview
             $field['bold'] = (bool) $field['bold'];
             $field['wrap'] = true;
             $field['sourceColor'] = ($field['sourceColor'] ?? '') ?: null;
-            if ($memberUpload) {
+            if ($freeform) {
                 $field['replacePrinted'] = (bool) ($field['replacePrinted'] ?? false);
             }
             if ($field['label'] === '' || $field['text'] === '') {
                 throw ValidationException::withMessages(['fields' => 'اكتب اسم الحقل والنص الذي سيظهر فيه.']);
             }
-            if ((! $memberUpload && $sample === '') || $sample === $field['text']) {
+            if ((! $freeform && $sample === '') || $sample === $field['text']) {
                 throw ValidationException::withMessages(['fields' => 'اكتب نصًا مختلفًا لتجربة التنسيق.']);
             }
             if ($field['x'] + $field['width'] > 100.00001 || $field['y'] + $field['height'] > 100.00001) {

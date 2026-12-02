@@ -110,7 +110,9 @@
             if (version !== revision) return;
             panel.hidden = false;
             checked = { png, fields };
-            status.textContent = 'راجع النص البديل في الصورة قبل اعتماد القالب.';
+            status.textContent = form.elements.revision
+                ? 'راجع النص البديل في الصورة قبل حفظ التعديلات.'
+                : 'راجع النص البديل في الصورة قبل اعتماد القالب.';
         } catch (error) {
             if (version === revision) status.textContent = error.message || 'تعذّر عرض المعاينة.';
         } finally {
@@ -127,7 +129,7 @@
         for (const [key, field] of Object.entries(checked.fields)) {
             for (const [name, value] of Object.entries(field)) data.set('fields[' + key + '][' + name + ']', value);
         }
-        if (renderer.design.revision) data.set('revision', renderer.design.revision);
+        if (!data.has('revision') && renderer.design.revision) data.set('revision', renderer.design.revision);
         data.set('original', originalPng, 'original.png');
         data.set('preview', checked.png, 'preview.png');
         busy = true;

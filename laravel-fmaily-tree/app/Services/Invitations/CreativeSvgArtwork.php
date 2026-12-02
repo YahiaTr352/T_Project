@@ -22,12 +22,8 @@ class CreativeSvgArtwork
 
     public function upload(?Person $owner, UploadedFile $file, string $type, ?string $name, ?string $description = null): CreativeTemplate
     {
-        [$svg, $inspection] = $this->documents->inspect($file->get());
-        $path = 'creative-svg/'.Str::uuid().'.svg';
+        [$path, $inspection] = $this->storeSource($file);
         $storage = Storage::disk('local');
-        if (! $storage->put($path, $svg)) {
-            throw new InvitationException('تعذّر حفظ ملف SVG.', 'CREATIVE_SVG_STORAGE');
-        }
         try {
             $template = CreativeTemplate::create([
                 'invitation_type' => $type,
@@ -50,6 +46,59 @@ class CreativeSvgArtwork
         return $template;
     }
 
+    public function replaceSource(CreativeTemplate $template, UploadedFile $file, array $metadata, string $revision): CreativeTemplate
+    {
+        [$path, $inspection] = $this->storeSource($file);
+        $previous = [];
+        try {
+            $saved = DB::transaction(function () use ($template, $metadata, $revision, $path, $inspection, &$previous) {
+                $template = CreativeTemplate::lockForUpdate()->findOrFail($template->id);
+                if (! hash_equals($template->editRevision(), $revision)) {
+                    throw new InvitationException('تغيّر التصميم. افتحه مجددًا قبل الحفظ.', 'CREATIVE_EDIT_CHANGED', 409);
+                }
+                if ($template->status === CreativeTemplate::STATUS_APPROVED) {
+                    throw new InvitationException('يتطلب اعتماد ملف SVG الجديد مراجعة حقوله. اختر صورة بديلة أو عدّل حقول SVG الحالي.', 'CREATIVE_SVG_REVIEW_REQUIRED');
+                }
+
+                $previous = [$template->svg_path, $template->image_path, $template->editable_image_path];
+                $template->update($metadata + [
+                    'image_path' => '',
+                    'editable_image_path' => null,
+                    'editable_text' => null,
+                    'design_mode' => CreativeTemplate::MODE_SVG,
+                    'text_layout' => null,
+                    'svg_path' => $path,
+                    'svg_inspection' => $inspection,
+                ]);
+
+                return $template;
+            });
+        } catch (\Throwable $error) {
+            Storage::disk('local')->delete($path);
+            throw $error;
+        }
+        [$oldSvg, $oldImage, $oldPrepared] = $previous;
+        if ($oldSvg) {
+            Storage::disk('local')->delete($oldSvg);
+        }
+        Storage::disk('public')->delete(array_values(array_filter(
+            [$oldImage, $oldPrepared], fn ($path) => $path && str_starts_with($path, 'creative-templates/'),
+        )));
+
+        return $saved;
+    }
+
+    private function storeSource(UploadedFile $file): array
+    {
+        [$svg, $inspection] = $this->documents->inspect($file->get());
+        $path = 'creative-svg/'.Str::uuid().'.svg';
+        if (! Storage::disk('local')->put($path, $svg)) {
+            throw new InvitationException('تعذّر حفظ ملف SVG.', 'CREATIVE_SVG_STORAGE');
+        }
+
+        return [$path, $inspection];
+    }
+
     public function source(CreativeTemplate $template): array
     {
         abort_unless($template->designMode() === CreativeTemplate::MODE_SVG && $template->svg_path, 404);
@@ -59,7 +108,7 @@ class CreativeSvgArtwork
         return ['svg' => $source, 'revision' => $template->artworkRevision()] + $template->svg_inspection;
     }
 
-    public function save(CreativeTemplate $template, User $reviewer, array $selection, UploadedFile $original, UploadedFile $preview, ?string $revision): CreativeTemplate
+    public function save(CreativeTemplate $template, User $reviewer, array $selection, UploadedFile $original, UploadedFile $preview, ?string $revision, bool $editing = false): CreativeTemplate
     {
         $fields = $this->fields($template, $selection);
         $originalBytes = $this->png($template, $original);
@@ -72,10 +121,10 @@ class CreativeSvgArtwork
         $path = 'creative-templates/svg/'.Str::uuid().'.png';
         $previous = null;
         try {
-            $saved = DB::transaction(function () use ($template, $reviewer, $revision, $fields, $originalBytes, $disk, $path, &$previous) {
+            $saved = DB::transaction(function () use ($template, $reviewer, $revision, $fields, $originalBytes, $disk, $path, $editing, &$previous) {
                 $template = CreativeTemplate::lockForUpdate()->findOrFail($template->id);
-                if (! $template->svgReadyForReview() || ! $template->invitation_type || $template->status === CreativeTemplate::STATUS_REJECTED
-                    || $template->artworkRevision() !== $revision) {
+                if (! $template->svgReadyForReview() || ! $template->invitation_type || (! $editing && $template->status === CreativeTemplate::STATUS_REJECTED)
+                    || ($editing ? $template->editRevision() : $template->artworkRevision()) !== $revision) {
                     throw new InvitationException('تغيّر القالب. أعد فتح المراجعة قبل الحفظ.', 'CREATIVE_SVG_REVIEW_CHANGED');
                 }
                 if (! $disk->put($path, $originalBytes)) {
@@ -84,7 +133,8 @@ class CreativeSvgArtwork
                 $previous = $template->image_path;
                 $template->update(['image_path' => $path, 'editable_text' => $fields]);
 
-                return $template->status === CreativeTemplate::STATUS_PENDING ? $this->creatives->approve($template, $reviewer) : $template;
+                return ! $editing && $template->status === CreativeTemplate::STATUS_PENDING
+                    ? $this->creatives->approve($template, $reviewer) : $template;
             });
         } catch (\Throwable $error) {
             $disk->delete($path);

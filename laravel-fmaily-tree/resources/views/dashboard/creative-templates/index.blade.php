@@ -23,22 +23,15 @@
         .creative-library .visual-lib-body { flex: 1; padding: 12px; }
         .creative-library .visual-lib-reason { max-height: 4.5rem; overflow: auto; overflow-wrap: anywhere; }
         .creative-library .visual-lib-actions { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--creative-line); }
+        .creative-edit-actions { display: flex; flex-wrap: wrap; gap: 6px; }
         .creative-library .btn, .creative-library .visual-lib-btn, .creative-library .creative-pagination .page-link { border-radius: 10px; }
-        .creative-toolbar, .creative-filter, .creative-classification { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .creative-toolbar, .creative-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
         .creative-toolbar { justify-content: space-between; gap: 12px; }
         .creative-filter .dashboard-input { width: auto; min-width: 10rem; max-width: 100%; }
         .creative-filter-submit { align-self: stretch; padding-inline: 12px; }
         .creative-pagination .pagination { gap: 4px; justify-content: center; flex-wrap: wrap; margin-bottom: 0; }
         .creative-pagination .page-link { margin: 0; }
-        .creative-type-pill, .creative-type-edit { display: inline-flex; align-items: center; gap: 5px; font-size: .75rem; }
-        .creative-type-pill { border-radius: 999px; padding: 4px 9px; font-weight: 700; color: var(--creative-tag-text); background: var(--creative-tag-bg); }
-        .creative-type-edit { cursor: pointer; font-weight: 700; color: var(--creative-tag-text); }
-        .creative-type-edit::-webkit-details-marker { display: none; }
-        .creative-category-editor[open] { flex-basis: 100%; }
-        .creative-category-editor form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 6px; }
-        .creative-category-feedback:empty { display: none; }
-        .creative-category-feedback { font-size: .75rem; }
-        .creative-upload-details { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: end; }
+        .creative-type-pill { display: inline-flex; align-items: center; align-self: flex-start; gap: 5px; font-size: .75rem; border-radius: 999px; padding: 4px 9px; font-weight: 700; color: var(--creative-tag-text); background: var(--creative-tag-bg); }
     </style>
 @endpush
 
@@ -187,53 +180,42 @@
                                     <p class="text-warning small mb-2">{{ $warning }}</p>
                                 @endforeach
                                 @can('notifications.send')
-                                    <a href="{{ route('dashboard.creatives.svg.edit', $ct) }}" class="btn btn-outline-primary btn-sm mb-2">
-                                        {{ $ct->svgReadyForReview() ? 'معاينة حقول SVG' : 'فحص ملف SVG' }}
-                                    </a>
+                                    @if ($ct->status !== \App\Models\CreativeTemplate::STATUS_APPROVED || ! $ct->svgReadyForReview() || ! $ct->invitation_type)
+                                        <a href="{{ route('dashboard.creatives.svg.edit', $ct) }}" class="btn btn-outline-primary btn-sm mb-2">
+                                            {{ $ct->svgReadyForReview() ? 'معاينة حقول SVG' : 'فحص ملف SVG' }}
+                                        </a>
+                                    @endif
                                 @endcan
                             @endif
                             @can('notifications.send')
-                                @if ($ct->canPrepareArtwork() && $ct->status !== 'rejected')
+                                @if ($ct->canPrepareArtwork() && ($ct->status === \App\Models\CreativeTemplate::STATUS_PENDING
+                                    || ($ct->status === \App\Models\CreativeTemplate::STATUS_APPROVED && $ct->designMode() === \App\Models\CreativeTemplate::MODE_OVERLAY)))
                                     <a href="{{ route('dashboard.creatives.artwork.edit', $ct) }}" class="btn btn-outline-primary btn-sm mb-2">
                                         {{ $ct->editable_text ? 'تعديل حقول الكتابة' : 'تجهيز حقول الكتابة' }}
                                     </a>
                                 @endif
-                                @if ($ct->status === \App\Models\CreativeTemplate::STATUS_APPROVED)
-                                    <form method="POST" action="{{ route('dashboard.creatives.visibility.update', $ct, absolute: false) }}">
-                                        @csrf
-                                        @method('PATCH')
-                                        <input type="hidden" name="is_hidden" value="{{ $ct->is_hidden ? '0' : '1' }}">
-                                        <button type="submit" class="btn btn-outline-secondary btn-sm">
-                                            <i class="fa-solid {{ $ct->is_hidden ? 'fa-eye' : 'fa-eye-slash' }}" aria-hidden="true"></i>
-                                            {{ $ct->is_hidden ? 'إظهار التصميم' : 'إخفاء التصميم' }}
-                                        </button>
-                                    </form>
-                                @endif
-                            @endcan
-                            <div class="creative-classification">
-                                <span class="creative-type-pill">
-                                    <i class="fa-solid fa-tag" aria-hidden="true"></i>
-                                    <span data-category-label>{{ $invitationTypes[$ct->invitation_type] ?? 'تصميم عام' }}</span>
-                                </span>
-                                @can('notifications.send')
-                                    <details class="creative-category-editor">
-                                        <summary class="creative-type-edit"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> تعديل النوع</summary>
-                                        <form method="POST" action="{{ route('dashboard.creatives.update', $ct) }}" data-category-form>
+                                <div class="creative-edit-actions">
+                                    <a href="{{ route('dashboard.creatives.edit', $ct, absolute: false) }}" class="btn btn-primary btn-sm">
+                                        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                                        تعديل
+                                    </a>
+                                    @if ($ct->status === \App\Models\CreativeTemplate::STATUS_APPROVED)
+                                        <form method="POST" action="{{ route('dashboard.creatives.visibility.update', $ct, absolute: false) }}">
                                             @csrf
                                             @method('PATCH')
-                                            <label class="sr-only" for="creativeType{{ $ct->id }}">نوع الدعوة</label>
-                                            <select name="invitation_type" id="creativeType{{ $ct->id }}" class="dashboard-input">
-                                                <option value="">تصميم عام</option>
-                                                @foreach ($invitationTypes as $key => $label)
-                                                    <option value="{{ $key }}" @selected($ct->invitation_type === $key)>{{ $label }}</option>
-                                                @endforeach
-                                            </select>
-                                            <button type="submit" class="btn btn-success btn-sm" aria-label="حفظ التصنيف">حفظ</button>
+                                            <input type="hidden" name="is_hidden" value="{{ $ct->is_hidden ? '0' : '1' }}">
+                                            <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                                <i class="fa-solid {{ $ct->is_hidden ? 'fa-eye' : 'fa-eye-slash' }}" aria-hidden="true"></i>
+                                                {{ $ct->is_hidden ? 'إظهار التصميم' : 'إخفاء التصميم' }}
+                                            </button>
                                         </form>
-                                    </details>
-                                    <div class="creative-category-feedback w-100 notif-muted" data-category-feedback role="status"></div>
-                                @endcan
-                            </div>
+                                    @endif
+                                </div>
+                            @endcan
+                            <span class="creative-type-pill">
+                                <i class="fa-solid fa-tag" aria-hidden="true"></i>
+                                <span>{{ $invitationTypes[$ct->invitation_type] ?? 'تصميم عام' }}</span>
+                            </span>
                             @if ($ct->awaitsPublicationConsent())
                                 <p class="notif-muted small mb-0"><i class="fa-solid fa-clock" aria-hidden="true"></i> بانتظار موافقة العضو على عرض التصميم.</p>
                             @endif
@@ -276,51 +258,5 @@
     @can('notifications.send')
         <script src="{{ asset('js/invitations/creative-field-editor.js') }}?v={{ filemtime(public_path('js/invitations/creative-field-editor.js')) }}" defer></script>
     @endcan
-    <script>
-        const creativeTypeFilter = @json($type);
-        document.querySelectorAll('[data-category-form]').forEach(function (form) {
-            form.addEventListener('submit', async function (event) {
-                event.preventDefault();
-                const button = form.querySelector('button');
-                const select = form.querySelector('select');
-                const card = form.closest('[data-visual-card]');
-                const status = card.querySelector('[data-category-feedback]');
-                const submitted = new FormData(form);
-                const selectedType = select.value || 'unclassified';
-                const selectedLabel = select.selectedOptions[0].textContent.trim();
-                status.textContent = '';
-                button.disabled = true;
-                select.disabled = true;
-                try {
-                    const response = await fetch(form.action, {
-                        method: 'POST',
-                        headers: { Accept: 'application/json' },
-                        body: submitted,
-                    });
-                    const result = await response.json();
-                    if (!response.ok) {
-                        status.textContent = result.message || 'تعذر الحفظ';
-                        return;
-                    }
-                    if (creativeTypeFilter && creativeTypeFilter !== selectedType) {
-                        window.location.assign(@json(route('dashboard.creatives.index', ['status' => $status] + $filters)));
-                        return;
-                    }
-                    if (card.querySelector('[data-category-label]').textContent.trim() !== selectedLabel) {
-                        window.location.reload();
-                        return;
-                    }
-                    card.querySelector('[data-category-label]').textContent = selectedLabel;
-                    form.closest('details').open = false;
-                    status.textContent = 'تم حفظ التصنيف';
-                } catch (error) {
-                    status.textContent = 'تعذر الاتصال، حاول مجددًا';
-                } finally {
-                    button.disabled = false;
-                    select.disabled = false;
-                }
-            });
-        });
-    </script>
     <script src="{{ asset('js/dashboard/visual-library.js') }}?v={{ file_exists(public_path('js/dashboard/visual-library.js')) ? filemtime(public_path('js/dashboard/visual-library.js')) : time() }}"></script>
 @endpush
