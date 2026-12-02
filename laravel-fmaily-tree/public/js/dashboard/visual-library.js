@@ -137,6 +137,7 @@
                     || field.width <= 0 || field.height <= 0) return;
                 var box = document.createElement('div');
                 box.className = 'visual-preview-field';
+                box.toggleAttribute('data-image-layer', field.kind === 'image');
                 box.toggleAttribute('data-label-inside', field.y < 7);
                 Object.assign(box.style, {
                     left: field.x + '%', top: field.y + '%',

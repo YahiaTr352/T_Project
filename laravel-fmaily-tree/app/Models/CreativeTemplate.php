@@ -31,6 +31,7 @@ class CreativeTemplate extends Model
         'name',
         'description',
         'image_path',
+        'image_layers',
         'editable_image_path',
         'editable_text',
         'svg_path',
@@ -50,6 +51,7 @@ class CreativeTemplate extends Model
         'publication_consented_at' => 'datetime',
         'text_layout' => 'array',
         'editable_text' => 'array',
+        'image_layers' => 'array',
         'svg_inspection' => 'array',
         'is_hidden' => 'boolean',
     ];
@@ -226,6 +228,41 @@ class CreativeTemplate extends Model
         }
 
         return $fields;
+    }
+
+    public function editorImagePath(): ?string
+    {
+        return $this->image_layers['base'] ?? $this->image_path;
+    }
+
+    public function editorImageLayers(): array
+    {
+        $images = [];
+        foreach ($this->image_layers['items'] ?? [] as $index => $item) {
+            $images[] = [
+                'source' => $index, 'url' => '/storage/'.$item['path'],
+                'position' => array_intersect_key($item, array_flip(['x', 'y', 'size'])),
+            ];
+        }
+
+        return $images;
+    }
+
+    public function previewRegions(): array
+    {
+        return array_merge($this->editableTextFields(), array_map(
+            fn (array $item) => $item['region'] + ['label' => 'صورة مضافة', 'kind' => 'image'],
+            $this->image_layers['items'] ?? [],
+        ));
+    }
+
+    public function editorTextFields(): array
+    {
+        $fields = $this->editable_text ?? [];
+
+        return $this->designMode() === self::MODE_ARTWORK
+            ? array_map(fn (array $field) => $field + ['replacePrinted' => true], $fields)
+            : $fields;
     }
 
     public function awaitsPublicationConsent(): bool

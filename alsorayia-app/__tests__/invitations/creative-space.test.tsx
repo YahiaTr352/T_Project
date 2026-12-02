@@ -10,6 +10,7 @@ import { Colors } from '@/constants/theme';
 import { fetchMyCreatives, previewCreativeUpload, uploadCreative } from '@/lib/api/invitations';
 import { ImageViewerModal } from '@/components/ui/zoomable-image';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { launchImageLibraryAsync } from 'expo-image-picker';
 import { ActivityIndicator, DeviceEventEmitter, FlatList, I18nManager, Modal, StyleSheet } from 'react-native';
 
 jest.mock('axios', () => ({ isAxiosError: jest.fn() }));
@@ -32,7 +33,7 @@ jest.mock('@/components/themed-text', () => ({ ThemedText: jest.requireActual('r
 jest.mock('@/components/ui/AlertModal', () => ({ CustomAlert: { alert: jest.fn() } }));
 jest.mock('expo-image-picker', () => ({
   requestMediaLibraryPermissionsAsync: async () => ({ granted: true }),
-  launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: 'file:///design.png' }] }),
+  launchImageLibraryAsync: jest.fn(async () => ({ canceled: false, assets: [{ uri: 'file:///design.png' }] })),
 }));
 jest.mock('@/lib/api/alsorayiaClient', () => ({
   api: { defaults: { baseURL: 'https://backend.test/api' } },
@@ -189,6 +190,7 @@ test('previews variable edits immediately and prepares the final design when sav
   expect(screen.getByText('الحقول المحفوظة (1)')).toBeOnTheScreen();
   fireEvent.press(button());
   fireEvent(screen.getByLabelText('صورة التصميم الأصلية'), 'load', { source: { width: 800, height: 600 } });
+  fireEvent(selectedField(), 'accessibilityTap');
   fireEvent.press(tool('تحرير النص'));
   expect(fieldText()).toHaveDisplayValue('أحمد');
   fireEvent.press(screen.getByRole('button', { name: 'إلغاء' }));
@@ -199,6 +201,49 @@ test('previews variable edits immediately and prepares the final design when sav
     { name: '', invitationType: 'wedding', publicationConsent: true, prepared: { fields, proof } },
   ));
   expect(await screen.findByText('تم إرسال التصميم إلى الإدارة للمراجعة.')).toBeOnTheScreen();
+});
+
+test('replaces the selected image in place and removes only the selected image, without listing the images', async () => {
+  const onApply = jest.fn();
+  const renderPreview = jest.fn(async () => ({ design: 'data:image/png;base64,overlay', proof: 'overlay-proof' }));
+  render(<CreativeUploadEditor imageUri="file:///base.png" colors={Colors.light} onClose={jest.fn()}
+    onApply={onApply} renderPreview={renderPreview} />);
+  fireEvent(screen.getByLabelText('صورة التصميم الأصلية'), 'load', { source: { width: 800, height: 400 } });
+  fireEvent(screen.getByTestId('creative-upload-viewport'), 'layout', { nativeEvent: { layout: { width: 400, height: 200 } } });
+  expect(screen.queryByRole('button', { name: 'استبدال الصورة' })).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'إضافة صورة' }));
+  expect(await screen.findByLabelText('الصورة المضافة 1')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'إضافة صورة' }));
+  expect(await screen.findByLabelText('الصورة المضافة 2')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'صورة 1' })).toBeNull();
+  const move = screen.getByTestId('creative-upload-overlay-move-1');
+  fireEvent(move, 'responderGrant', { nativeEvent: { pageX: 195, pageY: 100 } });
+  fireEvent(move, 'responderMove', { nativeEvent: { pageX: 215, pageY: 110 } });
+  expect(screen.getByRole('button', { name: 'حفظ التصميم' })).toBeDisabled();
+  fireEvent(move, 'responderRelease');
+  const resize = screen.getByTestId('creative-upload-overlay-resize-1');
+  fireEvent(resize, 'responderGrant', { nativeEvent: { pageX: 250, pageY: 140 } });
+  fireEvent(resize, 'responderMove', { nativeEvent: { pageX: 280, pageY: 170 } });
+  fireEvent(resize, 'responderRelease');
+  const replacement = { uri: 'file:///replacement.jpg', width: 800, height: 400, mimeType: 'image/jpeg' };
+  jest.mocked(launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [replacement] });
+  fireEvent.press(screen.getByRole('button', { name: 'استبدال الصورة' }));
+  await waitFor(() => expect(screen.getByLabelText('الصورة المضافة 1')).toHaveProp('source', { uri: replacement.uri }));
+  fireEvent.press(screen.getByRole('button', { name: 'إضافة صورة' }));
+  expect(await screen.findByLabelText('الصورة المضافة 3')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'إزالة الصورة المحددة' }));
+  expect(screen.queryByLabelText('الصورة المضافة 3')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'إزالة الصورة المحددة' })).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'حفظ التصميم' }));
+  const image = { uri: 'file:///design.png' };
+  const overlays = [
+    { id: 1, image: replacement, x: expect.closeTo(190 / 310 * 100), y: expect.closeTo(80 / 110 * 100), size: 45 },
+    { id: 2, image, x: 55, y: 55, size: 30 },
+  ];
+  await waitFor(() => expect(onApply).toHaveBeenCalledWith({
+    design: 'data:image/png;base64,overlay', proof: 'overlay-proof', fields: [], overlays,
+  }));
+  expect(renderPreview).toHaveBeenCalledWith([], overlays);
 });
 
 test('keeps the artwork at the same scale when the keyboard takes space from the inline editor', () => {
@@ -219,8 +264,11 @@ test('keeps the artwork at the same scale when the keyboard takes space from the
   layout(420);
   const originalSource = image().props.source;
   const field = screen.getByTestId('creative-upload-field-1');
+  expect(screen.queryByRole('button', { name: 'حذف الحقل' })).toBeNull();
   fireEvent(field, 'responderGrant', { nativeEvent: { pageX: 80, pageY: 340 } });
   fireEvent(field, 'responderRelease');
+  expect(screen.getByRole('button', { name: 'حذف الحقل' })).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('tab', { name: 'تحرير النص' }));
   layout(190);
   expect(stage()).toHaveStyle({ width: 210, height: 420 });
   expect(screen.queryByTestId('artwork-editor-dock')).toBeNull();
@@ -234,9 +282,17 @@ test('keeps the artwork at the same scale when the keyboard takes space from the
   expect(screen.queryByLabelText('النص')).toBeNull();
   expect(screen.getByText('أحمد محمد')).toBeOnTheScreen();
   expect(screen.getByTestId('artwork-editor-dock')).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('button', { name: 'المكان' }));
-  expect(within(screen.getByTestId('creative-upload-field-2')).getByLabelText('النص')).toHaveDisplayValue('القاعة');
+  const place = screen.getByTestId('creative-upload-field-2');
+  expect(screen.queryByRole('button', { name: 'المكان' })).toBeNull();
+  fireEvent(place, 'accessibilityTap');
+  fireEvent.press(screen.getByRole('tab', { name: 'تحرير النص' }));
+  expect(within(place).getByLabelText('النص')).toHaveDisplayValue('القاعة');
   expect(screen.queryByTestId('artwork-editor-dock')).toBeNull();
+  fireEvent.press(screen.getByTestId('creative-upload-background'));
+  fireEvent.press(screen.getByRole('button', { name: 'حذف الحقل' }));
+  expect(screen.queryByTestId('creative-upload-field-2')).toBeNull();
+  expect(screen.getByTestId('creative-upload-field-1')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'حذف الحقل' })).toBeNull();
 });
 
 test('shows the fullscreen template grid and preserves selection, preview, and close actions', () => {
@@ -482,6 +538,7 @@ test('enlarges the writing frame during the gesture and includes the final bound
       fontSize: 5, fontFamily: 'tajawal', color: '#ffffff', bold: false, alignment: 'center',
     }] }} />);
   fireEvent(screen.getByLabelText('صورة التصميم الأصلية'), 'load', { source: { width: 600, height: 400 } });
+  fireEvent(screen.getByTestId('creative-upload-field-1'), 'accessibilityTap');
   fireEvent.press(screen.getByRole('tab', { name: 'حجم الخط' }));
   const slider = screen.getByTestId('creative-font-size-slider');
   fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 100 } } });

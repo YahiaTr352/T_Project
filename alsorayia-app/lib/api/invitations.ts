@@ -609,30 +609,43 @@ export async function fetchMyCreatives(): Promise<
 
 type CreativeUploadImage = { uri: string; mimeType?: string | null; fileName?: string | null; file?: File };
 
-function creativeUploadForm(artwork: CreativeUploadImage) {
-  const form = new FormData();
-  const mimeType = artwork.mimeType || 'image/jpeg';
-  form.append('image', artwork.file ?? ({
-    uri: artwork.uri,
-    name: artwork.fileName || `creative-${Date.now()}.${mimeType.split('/')[1] || 'jpg'}`,
+export type CreativeUploadOverlay = { image: CreativeUploadImage; x: number; y: number; size: number };
+
+function appendCreativeImage(form: FormData, key: string, image: CreativeUploadImage) {
+  const mimeType = image.mimeType || 'image/jpeg';
+  form.append(key, image.file ?? ({
+    uri: image.uri,
+    name: image.fileName || `creative-${Date.now()}.${mimeType.split('/')[1] || 'jpg'}`,
     type: mimeType,
   } as unknown as Blob));
+}
+
+function creativeUploadForm(artwork: CreativeUploadImage, overlays?: CreativeUploadOverlay[]) {
+  const form = new FormData();
+  appendCreativeImage(form, 'image', artwork);
+  overlays?.forEach((overlay, index) => {
+    const prefix = `image_overlays[${index}]`;
+    appendCreativeImage(form, `${prefix}[image]`, overlay.image);
+    form.append(`${prefix}[x]`, String(overlay.x));
+    form.append(`${prefix}[y]`, String(overlay.y));
+    form.append(`${prefix}[size]`, String(overlay.size));
+  });
   return form;
 }
 
-export async function previewCreativeUpload(artwork: CreativeUploadImage, fields: CreativeUploadField[]): Promise<
+export async function previewCreativeUpload(artwork: CreativeUploadImage, fields: CreativeUploadField[], overlays?: CreativeUploadOverlay[]): Promise<
   InvitationsApiResponse<{ design: string; proof: string }>
 > {
-  const form = creativeUploadForm(artwork);
+  const form = creativeUploadForm(artwork, overlays);
   form.append('fields', JSON.stringify(fields));
   return request('تعذّر تجهيز معاينة التصميم.', () => apiUpload('/v1/invitations/creatives/field-preview', form));
 }
 
 export async function uploadCreative(
   artwork: CreativeUploadImage,
-  input: { name?: string; invitationType: string; publicationConsent: true; prepared?: { fields: CreativeUploadField[]; proof: string } },
+  input: { name?: string; invitationType: string; publicationConsent: true; prepared?: { fields: CreativeUploadField[]; proof: string; overlays?: CreativeUploadOverlay[] } },
 ): Promise<InvitationsApiResponse<{ template: MyCreativeTemplate }>> {
-  const form = creativeUploadForm(artwork);
+  const form = creativeUploadForm(artwork, input.prepared?.overlays);
   if (input.name?.trim()) form.append('name', input.name.trim());
   form.append('invitation_type', input.invitationType);
   form.append('publication_consent', input.publicationConsent ? '1' : '0');

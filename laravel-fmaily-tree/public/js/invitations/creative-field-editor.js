@@ -4,17 +4,25 @@
     if (!form) return;
     const adminUpload = form.hasAttribute('data-admin-upload');
     const editingDesign = form.hasAttribute('data-edit-design');
-    const savedSource = form.dataset.savedSource;
+    const personalEditor = form.hasAttribute('data-personal-editor');
+    let savedSource = form.dataset.savedSource;
     const upload = byId('submissionImage');
     const editor = byId('creativeFieldEditor');
     const stage = byId('creativeCanvasStage');
     const scroll = byId('creativeCanvasScroll');
     const image = byId('creativeCanvasImage');
+    const imageLayers = byId('creativeImageOverlays');
+    const imageTemplate = byId('creativeImageOverlayTemplate');
+    const overlayFile = byId('creativeOverlayFile');
+    const overlaySettings = byId('creativeOverlaySettings');
+    const addImage = byId('creativeAddImage');
+    const replaceImage = byId('creativeReplaceImage');
+    const removeImage = byId('creativeRemoveImage');
+    const maxImages = Number(overlayFile.dataset.maxImages);
     const thumbnail = byId('submissionArtworkThumbnail');
     const editorToggle = byId('creativeEditorToggle');
     const editorIntroHint = byId('creativeEditorIntroHint');
     const overlays = byId('creativeCanvasFields');
-    const fieldsList = byId('creativeFieldList');
     const settings = byId('creativeFieldSettings');
     const add = byId('creativeAddField');
     const send = byId('submissionSend');
@@ -45,6 +53,15 @@
     let submitting = false;
     let sampler;
     let savedFields;
+    const imageOverlays = [];
+    let selectedImage = null;
+    let replacingImage = null;
+    let imagesChanged = false;
+    let savedImageCount = 0;
+    let nextImageId = 1;
+    let overlayVersion = 0;
+    let loadingOverlay = false;
+    let overlayDrag = null;
 
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
     const percent = (value) => Math.round(value * 100) / 100;
@@ -59,7 +76,9 @@
         if (upload) upload.disabled = submitting;
         editorToggle.disabled = !editorReady || submitting;
         add.disabled = !fileReady || fields.length >= 12 || submitting;
-        send.disabled = submitting || (editingDesign && !fileReady);
+        addImage.disabled = !editorReady || submitting || loadingOverlay || Boolean(overlayDrag) || imageOverlays.length >= maxImages;
+        removeImage.disabled = replaceImage.disabled = !selectedImage || submitting || loadingOverlay || Boolean(overlayDrag);
+        send.disabled = submitting || loadingOverlay || Boolean(overlayDrag) || (editingDesign && !fileReady);
         settings.disabled = submitting;
         for (const tool of tools) tool.disabled = !active || submitting;
         stage.toggleAttribute('inert', submitting);
@@ -97,11 +116,10 @@
     function updateFieldView(field) {
         const view = fieldViews.get(field.id);
         if (!view) return;
-        const { region, label, content, chip, input, target } = view;
+        const { region, content, input, target } = view;
         const title = field.label || 'حقل كتابة';
         target.setAttribute('aria-label', 'تحديد ' + title);
         input.setAttribute('aria-label', 'نص ' + title);
-        if (label.textContent !== title) label.textContent = chip.textContent = title;
         updateFieldText(field, view);
         Object.assign(content.style, {
             color: field.color, textAlign: field.alignment,
@@ -127,7 +145,6 @@
         view.region.toggleAttribute('data-selected', selected);
         view.region.toggleAttribute('data-editing', editing);
         view.target.setAttribute('aria-pressed', String(selected));
-        view.chip.setAttribute('aria-pressed', String(selected));
         view.target.hidden = editing;
         view.input.hidden = !editing;
     }
@@ -135,7 +152,6 @@
     function renderFields() {
         fieldViews.clear();
         const regions = document.createDocumentFragment();
-        const chips = document.createDocumentFragment();
         for (const field of fields) {
             const region = document.createElement('div');
             region.dataset.field = field.id;
@@ -145,12 +161,9 @@
             target.className = 'creative-editor-region-target';
             target.addEventListener('click', (event) => {
                 if (event.detail !== 0 || submitting) return;
-                select(field);
-                showTool('text');
+                if (active === field) showTool('text');
+                else select(field);
             });
-            const label = document.createElement('span');
-            label.dir = 'auto';
-            label.className = 'creative-editor-region-label';
             const content = document.createElement('div');
             content.className = 'creative-editor-region-content';
             const lines = document.createElement('div');
@@ -186,24 +199,20 @@
             handle.className = 'creative-editor-handle';
             handle.dataset.resize = 'true';
             handle.setAttribute('aria-hidden', 'true');
-            region.append(label, content, target, handle);
+            region.append(content, target, handle);
             regions.append(region);
 
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.dataset.select = field.id;
-            chips.append(chip);
-            fieldViews.set(field.id, { region, label, content, text, chip, input, target });
+            fieldViews.set(field.id, { region, content, text, input, target });
             updateFieldView(field);
             updateSelection(field);
         }
         overlays.replaceChildren(regions);
-        fieldsList.replaceChildren(chips);
     }
 
     function syncSettings() {
         settings.hidden = !active || activeTool === 'text';
-        byId('creativeFieldsEmpty').hidden = Boolean(active);
+        toolbar.hidden = settings.hidden;
+        byId('creativeFieldsEmpty').hidden = Boolean(active || selectedImage);
         for (const tool of tools) tool.disabled = !active || submitting;
         if (!active) {
             textTool.removeAttribute('aria-controls');
@@ -232,7 +241,7 @@
         sizeBaseline = tool === 'size' && active ? { ...active } : null;
         for (const button of tools) button.setAttribute('aria-pressed', String(button.dataset.creativeTool === tool));
         const editing = tool === 'text' && Boolean(active);
-        toolbar.hidden = editing;
+        toolbar.hidden = !active || editing;
         settings.hidden = !active || editing;
         for (const panel of panels) {
             panel.hidden = panel.dataset.creativePanel !== tool;
@@ -250,6 +259,7 @@
 
     function select(field) {
         if (field === active) return;
+        if (field && selectedImage) selectImageOverlay(null);
         const previous = active;
         sizeBaseline = activeTool === 'size' && field ? { ...field } : null;
         active = field;
@@ -378,7 +388,79 @@
         editorReady = true;
     }
 
-    async function openSavedDesign(version) {
+    function clearImageOverlays() {
+        overlayVersion++;
+        loadingOverlay = false;
+        for (const overlay of imageOverlays) if (overlay.file) URL.revokeObjectURL(overlay.url);
+        imageOverlays.length = 0;
+        imageLayers.replaceChildren();
+        selectedImage = null;
+        replacingImage = null;
+        imagesChanged = false;
+        savedImageCount = 0;
+        nextImageId = 1;
+        overlayDrag = null;
+        overlaySettings.hidden = true;
+        overlayFile.value = '';
+    }
+
+    function selectImageOverlay(overlay) {
+        if (overlay && active) {
+            showTool(null);
+            select(null);
+        }
+        selectedImage = overlay;
+        overlaySettings.hidden = !overlay;
+        byId('creativeFieldsEmpty').hidden = Boolean(active || overlay);
+        for (const image of imageOverlays) {
+            image.region.toggleAttribute('data-selected', image === overlay);
+            image.target.setAttribute('aria-pressed', String(image === overlay));
+        }
+        buttons();
+    }
+
+    function positionImageOverlay(overlay) {
+        const { position } = overlay;
+        const side = Math.min(image.naturalWidth, image.naturalHeight) * position.size / 100;
+        const width = side / image.naturalWidth * 100;
+        const height = side / image.naturalHeight * 100;
+        Object.assign(overlay.region.style, {
+            width: width + '%', height: height + '%',
+            left: (100 - width) * position.x / 100 + '%',
+            top: (100 - height) * position.y / 100 + '%',
+        });
+    }
+
+    function appendImageOverlays(data) {
+        imageOverlays.forEach(({ file, source, position }, index) => {
+            const prefix = 'image_overlays[' + index + ']';
+            if (file) data.set(prefix + '[image]', file);
+            else data.set(prefix + '[source]', String(source));
+            for (const [key, value] of Object.entries(position)) data.set(prefix + '[' + key + ']', String(value));
+        });
+    }
+
+    function moveImageOverlay(gesture, dx, dy) {
+        const { overlay, position, bounds, resize } = gesture;
+        const shortSide = Math.min(bounds.width, bounds.height);
+        const side = shortSide * position.size / 100;
+        const left = (bounds.width - side) * position.x / 100;
+        const top = (bounds.height - side) * position.y / 100;
+        const size = resize ? clamp(side + (dx + dy) / 2, shortSide * .05,
+            Math.min(shortSide, bounds.width - left, bounds.height - top)) : side;
+        const availableX = bounds.width - size;
+        const availableY = bounds.height - size;
+        overlay.position = {
+            x: availableX > 0 ? clamp((left + (resize ? 0 : dx)) / availableX * 100, 0, 100) : position.x,
+            y: availableY > 0 ? clamp((top + (resize ? 0 : dy)) / availableY * 100, 0, 100) : position.y,
+            size: clamp(size / shortSide * 100, 5, 100),
+        };
+        if (dx || dy) imagesChanged = true;
+        positionImageOverlay(overlay);
+        clearStatus();
+    }
+
+    async function openSavedDesign(version, draft) {
         fileReady = true;
         if (!savedSource || form.hasAttribute('data-saved-svg')) {
             if (savedSource) {
@@ -397,11 +479,12 @@
             await image.decode();
             if (version !== imageVersion) return;
             prepareEditorImage();
-            fields = Object.entries(JSON.parse(byId('creativeSavedFields').textContent)).map(([key, values]) => {
+            const saved = draft?.fields ?? JSON.parse(byId('creativeSavedFields').textContent);
+            fields = Object.entries(saved).map(([key, values]) => {
                 const { fontSize, wrap, ...field } = values;
                 return {
                     ...field,
-                    id: Number(key.replace('creative_text_', '')),
+                    id: field.id ?? Number(key.replace('creative_text_', '')),
                     fontPixels: fontSize * Number(sizeInput.max) / 100,
                 };
             });
@@ -410,8 +493,12 @@
             thumbnail.src = savedSource;
             thumbnail.hidden = false;
             renderFields();
+            const savedImages = draft?.images ?? JSON.parse(byId('creativeSavedImages').textContent);
+            for (const layer of savedImages) {
+                addImageOverlay(layer.file, layer.file ? URL.createObjectURL(layer.file) : layer.url, layer);
+            }
+            savedImageCount = savedImages.length;
             setEditorOpen(true);
-            select(fields[0] ?? null);
             status('submissionStatus', '');
         } catch {
             if (version !== imageVersion) return;
@@ -425,6 +512,7 @@
 
     async function openFile() {
         const version = ++imageVersion;
+        clearImageOverlays();
         if (fileUrl) URL.revokeObjectURL(fileUrl);
         fileReady = false;
         editorReady = false;
@@ -505,6 +593,7 @@
         data.set('_token', form.elements._token.value);
         data.set('image', upload.files[0]);
         data.set('fields', fieldsJson);
+        appendImageOverlays(data);
         const response = await fetch(form.dataset.previewUrl, {
             method: 'POST', body: data, headers: { Accept: 'application/json' },
         });
@@ -513,6 +602,131 @@
         return result.proof;
     }
 
+    function chooseImageOverlay(overlay = null) {
+        replacingImage = overlay;
+        overlayFile.click();
+    }
+    addImage.addEventListener('click', () => chooseImageOverlay());
+    replaceImage.addEventListener('click', () => {
+        if (selectedImage) chooseImageOverlay(selectedImage);
+    });
+    removeImage.addEventListener('click', () => {
+        if (!selectedImage || overlayDrag || loadingOverlay || submitting) return;
+        const index = imageOverlays.indexOf(selectedImage);
+        if (selectedImage.file) URL.revokeObjectURL(selectedImage.url);
+        selectedImage.region.remove();
+        imageOverlays.splice(index, 1);
+        imagesChanged = true;
+        selectImageOverlay(null);
+        addImage.focus();
+        clearStatus();
+    });
+    function updateOverlayDrag(event) {
+        if (overlayDrag?.pointer !== event.pointerId) return;
+        moveImageOverlay(overlayDrag, event.clientX - overlayDrag.startX, event.clientY - overlayDrag.startY);
+    }
+    function finishOverlayDrag(event) {
+        if (overlayDrag?.pointer !== event.pointerId) return;
+        overlayDrag = null;
+        buttons();
+    }
+    function addImageOverlay(file, url, saved) {
+        const region = imageTemplate.content.firstElementChild.cloneNode(true);
+        const label = 'صورة ' + nextImageId++;
+        const offset = Math.min(75, 50 + imageOverlays.length * 5);
+        const picture = region.querySelector('img');
+        const target = region.querySelector('.creative-editor-region-target');
+        const overlay = {
+            file, url, region, picture, target, source: saved?.source,
+            position: saved ? { ...saved.position } : { x: offset, y: offset, size: 30 },
+        };
+        picture.src = url;
+        target.setAttribute('aria-label', 'تحريك ' + label);
+        region.querySelector('[data-overlay-resize]').setAttribute('aria-label', 'تغيير حجم ' + label);
+        region.addEventListener('focusin', () => selectImageOverlay(overlay));
+        region.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0 || overlayDrag || drag || submitting) return;
+            event.stopPropagation();
+            event.preventDefault();
+            if (activeTool === 'text') showTool(null);
+            overlayDrag = {
+                pointer: event.pointerId, startX: event.clientX, startY: event.clientY, overlay,
+                position: overlay.position, bounds: stage.getBoundingClientRect(),
+                resize: Boolean(event.target.closest('[data-overlay-resize]')),
+            };
+            region.setPointerCapture(event.pointerId);
+            selectImageOverlay(overlay);
+        });
+        region.addEventListener('pointermove', updateOverlayDrag);
+        region.addEventListener('pointerup', (event) => {
+            updateOverlayDrag(event);
+            finishOverlayDrag(event);
+        });
+        region.addEventListener('pointercancel', finishOverlayDrag);
+        region.addEventListener('lostpointercapture', finishOverlayDrag);
+        region.addEventListener('keydown', (event) => {
+            if (submitting || overlayDrag) return;
+            const offset = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+            if (!offset) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const bounds = stage.getBoundingClientRect();
+            const step = Math.min(bounds.width, bounds.height) / (event.shiftKey ? 10 : 50);
+            const resize = event.target.hasAttribute('data-overlay-resize');
+            moveImageOverlay({ overlay, bounds, position: overlay.position, resize }, offset[0] * step, offset[1] * step);
+        });
+
+        imageOverlays.push(overlay);
+        imageLayers.append(region);
+        positionImageOverlay(overlay);
+        if (!saved) {
+            imagesChanged = true;
+            selectImageOverlay(overlay);
+        }
+    }
+    overlayFile.addEventListener('change', async () => {
+        const file = overlayFile.files[0];
+        const replacement = replacingImage;
+        replacingImage = null;
+        overlayFile.value = '';
+        if (!file || !editorReady || submitting || loadingOverlay || (!replacement && imageOverlays.length >= maxImages)) return;
+        const version = ++overlayVersion;
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
+            status('creativePreviewStatus', 'اختر صورة JPG أو PNG أو WebP بحجم ٤ ميغابايت أو أقل.', true);
+            return;
+        }
+        const url = URL.createObjectURL(file);
+        loadingOverlay = true;
+        buttons();
+        const preview = new Image();
+        preview.src = url;
+        try {
+            await preview.decode();
+            if (version !== overlayVersion || submitting) return;
+            if (Math.max(preview.naturalWidth, preview.naturalHeight) > 4096) {
+                status('creativePreviewStatus', 'اختر صورة أبعادها ٤٠٩٦ بكسل أو أقل لكل ضلع.', true);
+                return;
+            }
+            if (replacement) {
+                if (replacement.file) URL.revokeObjectURL(replacement.url);
+                Object.assign(replacement, { file, url });
+                replacement.picture.src = url;
+                imagesChanged = true;
+                selectImageOverlay(replacement);
+            } else {
+                addImageOverlay(file, url);
+            }
+            clearStatus();
+        } catch {
+            if (version === overlayVersion) status('creativePreviewStatus', 'تعذّر فتح الصورة المضافة.', true);
+        } finally {
+            if (!imageOverlays.some((overlay) => overlay.url === url)) URL.revokeObjectURL(url);
+            if (version === overlayVersion) {
+                loadingOverlay = false;
+                buttons();
+            }
+        }
+    });
     upload?.addEventListener('change', () => void openFile());
     const dropzone = form.querySelector('[data-creative-dropzone]');
     if (dropzone) {
@@ -541,12 +755,6 @@
     zoom.addEventListener('input', fit);
     if ('ResizeObserver' in window) new ResizeObserver(fit).observe(scroll);
     else window.addEventListener('resize', fit);
-    fieldsList.addEventListener('click', (event) => {
-        const id = event.target.closest('[data-select]')?.dataset.select;
-        if (!id || submitting) return;
-        select(fields.find((field) => field.id === Number(id)));
-        showTool('text');
-    });
     for (const button of tools) {
         button.addEventListener('click', () => showTool(button.dataset.creativeTool === activeTool ? null : button.dataset.creativeTool));
     }
@@ -601,20 +809,26 @@
         showTool(null);
         fields = fields.filter((field) => field !== active);
         clearStatus();
-        select(fields[0] ?? null);
+        select(null);
         renderFields();
         buttons();
+        stage.focus({ preventScroll: true });
     });
     stage.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0 || drag || submitting || event.target.closest('textarea, button:not(.creative-editor-region-target)')) return;
+        if (event.button !== 0 || drag || overlayDrag || submitting || event.target.closest('textarea, button:not(.creative-editor-region-target)')) return;
         const field = fields.find((item) => item.id === Number(event.target.closest('[data-field]')?.dataset.field));
-        if (activeTool === 'text') showTool(null);
-        if (!field) return;
+        const wasSelected = field === active;
+        if (activeTool === 'text' || !field) showTool(null);
+        if (!field) {
+            select(null);
+            selectImageOverlay(null);
+            return;
+        }
         const bounds = stage.getBoundingClientRect();
         const start = point(event, bounds);
         const resize = Boolean(event.target.closest('[data-resize]'));
         select(field);
-        drag = { pointer: event.pointerId, start, bounds, field, before: { ...field }, resize, changed: false };
+        drag = { pointer: event.pointerId, start, bounds, field, before: { ...field }, resize, changed: false, wasSelected };
         event.preventDefault();
         stage.setPointerCapture(event.pointerId);
     });
@@ -652,7 +866,7 @@
         const current = drag;
         drag = null;
         finishDrag(current);
-        if (!current.resize && !current.changed) showTool('text');
+        if (current.wasSelected && !current.resize && !current.changed) showTool('text');
     });
     function interruptDrag(event) {
         if (drag?.pointer !== event.pointerId) return;
@@ -674,20 +888,37 @@
     }
     async function submitDesign() {
         const data = new FormData(form);
-        const editingOriginal = editingDesign && !upload.files.length;
+        if (!editingDesign || imagesChanged || personalEditor) appendImageOverlays(data);
+        if (editingDesign && imagesChanged && savedImageCount && !imageOverlays.length) data.set('clear_image_overlays', '1');
+        const editingOriginal = editingDesign && !upload?.files.length;
         const currentFields = editorReady && (editingOriginal || fields.length) ? fieldsPayload() : null;
         const fieldsJson = editingOriginal && currentFields === savedFields ? null : currentFields;
         submitting = true;
         buttons();
-        const fallback = adminUpload ? 'تعذّر حفظ القالب. حاول مرة أخرى.' : 'تعذّر إرسال التصميم. حاول مرة أخرى.';
-        status('submissionStatus', adminUpload ? 'جارٍ حفظ القالب…' : 'جارٍ إرسال التصميم للمراجعة…');
+        const fallback = personalEditor ? 'تعذّر تطبيق تعديلات الدعوة.' :
+            adminUpload ? 'تعذّر حفظ القالب. حاول مرة أخرى.' : 'تعذّر إرسال التصميم. حاول مرة أخرى.';
+        status('submissionStatus', personalEditor ? 'جارٍ تطبيق التعديلات…' :
+            adminUpload ? 'جارٍ حفظ القالب…' : 'جارٍ إرسال التصميم للمراجعة…');
         try {
-            if (fieldsJson) {
+            if (personalEditor) data.set('fields', fieldsPayload());
+            else if (fieldsJson) {
                 data.set('fields', fieldsJson);
                 if (!editingDesign) data.set('proof', await prepareFields(fieldsJson));
             }
             const response = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: data });
             const result = await responseData(response, fallback);
+            if (personalEditor) {
+                form.dispatchEvent(new CustomEvent('creative-personal-apply', {
+                    detail: {
+                        data, image: result.image,
+                        fields: JSON.parse(fieldsPayload()),
+                        images: imageOverlays.map(({ file, source, url, position }) => ({ file, source, url, position })),
+                    },
+                }));
+                submitting = false;
+                buttons();
+                return;
+            }
             const redirect = result.redirect_url || result.data?.redirect_url;
             if (!redirect) {
                 throw new Error(adminUpload ? 'تعذّر تأكيد الحفظ. راجع قائمة القوالب قبل المحاولة مجددًا.'
@@ -713,7 +944,7 @@
     }, true);
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (submitting || drag) return;
+        if (submitting || loadingOverlay || overlayDrag || drag) return;
         if (!fileReady) {
             if (!byId('submissionStatus').hasAttribute('data-error')) {
                 status('submissionStatus', 'انتظر حتى تظهر الصورة، ثم حاول مرة أخرى.');
@@ -733,5 +964,22 @@
     });
     showTool(null);
     buttons();
-    if (editingDesign) void openSavedDesign(imageVersion);
+    if (personalEditor) form.addEventListener('creative-personal-open', (event) => {
+        const draft = event.detail;
+        if (submitting) return;
+        clearImageOverlays();
+        showTool(null);
+        select(null);
+        fields = [];
+        renderFields();
+        editorReady = fileReady = false;
+        setEditorOpen(false);
+        savedSource = draft.source;
+        form.action = draft.action;
+        form.elements.revision.value = draft.revision;
+        zoom.value = '100';
+        clearStatus();
+        void openSavedDesign(++imageVersion, draft);
+    });
+    else if (editingDesign) void openSavedDesign(imageVersion);
 })();

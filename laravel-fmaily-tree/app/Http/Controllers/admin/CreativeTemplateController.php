@@ -6,6 +6,7 @@ use App\Exceptions\InvitationException;
 use App\Http\Controllers\Controller;
 use App\Models\CreativeTemplate;
 use App\Services\Invitations\CreativeArtworkReview;
+use App\Services\Invitations\CreativeImageOverlay;
 use App\Services\Invitations\CreativeSvgArtwork;
 use App\Services\Invitations\CreativeTemplateService;
 use App\Services\Invitations\CreativeTextLayout;
@@ -79,10 +80,10 @@ class CreativeTemplateController extends Controller
         $validated = $request->validate([
             'image' => CreativeTemplateService::ARTWORK_RULES,
             'fields' => 'required|string|json|max:30000',
-        ]);
+        ] + CreativeImageOverlay::RULES);
 
         try {
-            return response()->json($review->previewUpload($request->user(), $request->file('image'), $validated['fields']));
+            return response()->json($review->previewUpload($request->user(), $request->file('image'), $validated['fields'], CreativeImageOverlay::layers($validated)));
         } catch (InvitationException $error) {
             return response()->json(['message' => $error->getMessage(), 'code' => $error->errorCode], $error->httpStatus);
         }
@@ -100,6 +101,8 @@ class CreativeTemplateController extends Controller
                 'invitation_type' => ['required', Rule::in(array_column(config('invitation_templates.templates', []), 'key'))],
                 'fields' => 'prohibited',
                 'proof' => 'prohibited',
+                'image_overlay' => 'prohibited',
+                'image_overlays' => 'prohibited',
             ], ['image.mimes' => 'اختر ملف SVG صادرًا من محرّر التصميم.']);
             try {
                 $template = $svg->upload(null, $request->file('image'), $validated['invitation_type'], $validated['name'] ?? null, $validated['description'] ?? null);
@@ -121,15 +124,16 @@ class CreativeTemplateController extends Controller
             'invitation_type' => ['required', Rule::in(array_column(config('invitation_templates.templates', []), 'key'))],
             'fields' => 'required_with:proof|prohibits:text_layout,design_mode|nullable|string|json|max:30000',
             'proof' => 'nullable|string|regex:/^[a-f0-9]{64}$/',
-        ] + CreativeTemplateService::designRules(), [
+        ] + CreativeTemplateService::designRules() + CreativeImageOverlay::RULES, [
             'text_layout.required_if' => 'احفظ توزيع النص في المحرر.',
         ]);
 
-        if (isset($validated['fields'])) {
+        if (isset($validated['fields']) || isset($validated['image_overlay']) || isset($validated['image_overlays'])) {
             try {
                 $template = $review->submitUpload(
                     $request->user(), $request->file('image'), $validated['invitation_type'],
-                    $validated['name'] ?? null, $validated['fields'], $validated['proof'] ?? null, $validated['description'] ?? null,
+                    $validated['name'] ?? null, $validated['fields'] ?? null, $validated['proof'] ?? null, $validated['description'] ?? null,
+                    CreativeImageOverlay::layers($validated),
                 );
             } catch (InvitationException $error) {
                 return response()->json(['message' => $error->getMessage(), 'code' => $error->errorCode], $error->httpStatus);
@@ -229,13 +233,10 @@ class CreativeTemplateController extends Controller
 
     public function edit(CreativeTemplate $template): View
     {
-        $imagePath = $template->image_path;
+        $imagePath = $template->editorImagePath();
         $source = $imagePath && ! filter_var($imagePath, FILTER_VALIDATE_URL) && Storage::disk('public')->exists($imagePath)
             ? route('dashboard.creatives.edit.image', $template, absolute: false) : null;
-        $fields = $template->designMode() === CreativeTemplate::MODE_SVG ? [] : ($template->editable_text ?? []);
-        if ($template->designMode() === CreativeTemplate::MODE_ARTWORK) {
-            $fields = array_map(fn (array $field) => $field + ['replacePrinted' => true], $fields);
-        }
+        $fields = $template->designMode() === CreativeTemplate::MODE_SVG ? [] : $template->editorTextFields();
 
         return view('dashboard.creative-templates.edit-fields', compact('template', 'source', 'fields'));
     }
@@ -243,10 +244,10 @@ class CreativeTemplateController extends Controller
     public function editImage(CreativeTemplate $template): StreamedResponse
     {
         $disk = Storage::disk('public');
-        abort_unless($template->image_path && ! filter_var($template->image_path, FILTER_VALIDATE_URL)
-            && $disk->exists($template->image_path), 404);
+        $path = $template->editorImagePath();
+        abort_unless($path && ! filter_var($path, FILTER_VALIDATE_URL) && $disk->exists($path), 404);
 
-        return $disk->response($template->image_path, headers: ['Cache-Control' => 'private, no-store']);
+        return $disk->response($path, headers: ['Cache-Control' => 'private, no-store']);
     }
 
     public function saveEdit(Request $request, CreativeTemplate $template, CreativeArtworkReview $review, CreativeSvgArtwork $svg): JsonResponse
@@ -260,13 +261,17 @@ class CreativeTemplateController extends Controller
             'image' => $isSvg ? CreativeSvgArtwork::UPLOAD_RULES : str_replace('required|', 'sometimes|', CreativeTemplateService::ARTWORK_RULES),
             'fields' => $isSvg ? 'prohibited' : 'sometimes|required|string|json|max:30000',
             'revision' => 'required|string|regex:/^[a-f0-9]{64}$/',
-        ]);
+            'clear_image_overlays' => $isSvg ? 'prohibited' : 'sometimes|boolean|prohibits:image_overlay,image_overlays',
+        ] + ($isSvg ? ['image_overlay' => 'prohibited', 'image_overlays' => 'prohibited'] : CreativeImageOverlay::editorRules()));
         $metadata = array_intersect_key($validated, array_flip(['name', 'invitation_type']));
 
         try {
             $saved = $isSvg
                 ? $svg->replaceSource($template, $image, $metadata, $validated['revision'])
-                : $review->updateDesign($template, $metadata, $image, $validated['fields'] ?? null, $validated['revision']);
+                : $review->updateDesign(
+                    $template, $metadata, $image, $validated['fields'] ?? null, $validated['revision'],
+                    $request->boolean('clear_image_overlays') ? [] : CreativeImageOverlay::layers($validated),
+                );
         } catch (InvitationException $error) {
             return response()->json(['message' => $error->getMessage(), 'code' => $error->errorCode], $error->httpStatus);
         }

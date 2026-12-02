@@ -60,9 +60,10 @@ class CreativeSvgArtwork
                     throw new InvitationException('يتطلب اعتماد ملف SVG الجديد مراجعة حقوله. اختر صورة بديلة أو عدّل حقول SVG الحالي.', 'CREATIVE_SVG_REVIEW_REQUIRED');
                 }
 
-                $previous = [$template->svg_path, $template->image_path, $template->editable_image_path];
+                $previous = [$template->svg_path, $template->image_path, $template->editable_image_path, ...CreativeImageOverlay::paths($template->image_layers)];
                 $template->update($metadata + [
                     'image_path' => '',
+                    'image_layers' => null,
                     'editable_image_path' => null,
                     'editable_text' => null,
                     'design_mode' => CreativeTemplate::MODE_SVG,
@@ -77,12 +78,12 @@ class CreativeSvgArtwork
             Storage::disk('local')->delete($path);
             throw $error;
         }
-        [$oldSvg, $oldImage, $oldPrepared] = $previous;
+        $oldSvg = array_shift($previous);
         if ($oldSvg) {
             Storage::disk('local')->delete($oldSvg);
         }
         Storage::disk('public')->delete(array_values(array_filter(
-            [$oldImage, $oldPrepared], fn ($path) => $path && str_starts_with($path, 'creative-templates/'),
+            $previous, fn ($path) => $path && str_starts_with($path, 'creative-templates/'),
         )));
 
         return $saved;

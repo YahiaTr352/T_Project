@@ -358,17 +358,10 @@
     .inv-creative-page .creative-field-editor {
         --creative-editor-background: var(--inv-surface);
     }
-    .inv-creative-page .creative-editor-field-list button {
-        color: var(--inv-text-secondary);
-    }
     .inv-creative-page .creative-editor-tools button { color: var(--inv-text-secondary); }
     .inv-creative-page .creative-editor-tools button[aria-pressed="true"] {
         background: var(--inv-pill-bg);
         border-color: var(--inv-border-strong);
-        color: var(--inv-pill-text);
-    }
-    .inv-creative-page .creative-editor-field-list button[aria-pressed="true"] {
-        background: var(--inv-pill-bg);
         color: var(--inv-pill-text);
     }
     .inv-creative-page .creative-editor-scroll {

@@ -14,6 +14,7 @@ use App\Support\NotificationSettings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class CreativeTemplateService
@@ -41,7 +42,7 @@ class CreativeTemplateService
         ];
     }
 
-    public function upload(?Person $uploader, UploadedFile $file, ?string $name = null, ?string $description = null, ?string $invitationType = null, bool $publicationConsent = false, ?array $textLayout = null, ?string $designMode = null, ?string $editableImage = null, ?array $editableText = null): CreativeTemplate
+    public function upload(?Person $uploader, UploadedFile $file, ?string $name = null, ?string $description = null, ?string $invitationType = null, bool $publicationConsent = false, ?array $textLayout = null, ?string $designMode = null, ?string $editableImage = null, ?array $editableText = null, ?string $composedImage = null, ?array $imageLayers = null): CreativeTemplate
     {
         if ($uploader && ! $publicationConsent) {
             throw new InvitationException('يرجى الموافقة على عرض التصميم ضمن القوالب عند اعتماده.', 'PUBLICATION_CONSENT_REQUIRED', 422);
@@ -49,15 +50,13 @@ class CreativeTemplateService
 
         $path = null;
         try {
-            $path = $file->store('creative-templates', 'public');
-            if (! $path) {
-                throw new InvitationException('تعذّر حفظ صورة التصميم.', 'CREATIVE_IMAGE_STORAGE');
-            }
+            $path = $this->storeImage($file, $composedImage);
             $template = CreativeTemplate::create([
                 'invitation_type' => $invitationType,
                 'name' => $name ?: $file->getClientOriginalName(),
                 'description' => $description,
                 'image_path' => $path,
+                'image_layers' => $imageLayers,
                 'editable_image_path' => $editableImage,
                 'editable_text' => $editableText,
                 'text_layout' => $textLayout,
@@ -74,6 +73,20 @@ class CreativeTemplateService
         $this->notifyPending($template);
 
         return $template;
+    }
+
+    public function storeImage(?UploadedFile $file, ?string $composedImage = null): string
+    {
+        if ($composedImage !== null) {
+            $path = 'creative-templates/'.Str::uuid().'.png';
+            if (Storage::disk('public')->put($path, $composedImage)) {
+                return $path;
+            }
+        } elseif ($path = $file?->store('creative-templates', 'public')) {
+            return $path;
+        }
+
+        throw new InvitationException('تعذّر حفظ صورة التصميم.', 'CREATIVE_IMAGE_STORAGE');
     }
 
     public function notifyPending(CreativeTemplate $template): void
@@ -149,7 +162,7 @@ class CreativeTemplateService
     {
         [$imagePaths, $svgPath] = DB::transaction(function () use ($template) {
             $template = CreativeTemplate::lockForUpdate()->findOrFail($template->id);
-            $paths = [$template->image_path, $template->editable_image_path];
+            $paths = [$template->image_path, $template->editable_image_path, ...CreativeImageOverlay::paths($template->image_layers)];
             $svgPath = $template->svg_path;
             $template->delete();
 

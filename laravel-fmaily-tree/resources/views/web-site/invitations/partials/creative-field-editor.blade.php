@@ -19,6 +19,11 @@
         <button id="creativeAddField" type="button" class="creative-editor-button creative-editor-primary">
             <i class="fas fa-plus" aria-hidden="true"></i> إضافة حقل
         </button>
+        <button id="creativeAddImage" type="button" class="creative-editor-button">
+            <i class="fa-solid fa-image" aria-hidden="true"></i> إضافة صورة
+        </button>
+        <input id="creativeOverlayFile" type="file" accept="image/jpeg,image/png,image/webp"
+            data-max-images="{{ \App\Services\Invitations\CreativeImageOverlay::MAX_IMAGES }}" hidden>
     </header>
 
     <div class="creative-editor-workspace">
@@ -29,15 +34,26 @@
             <div id="creativeCanvasScroll" class="creative-editor-scroll" dir="ltr">
                 <div id="creativeCanvasStage" class="creative-editor-stage" tabindex="0" aria-label="صورة التصميم">
                     <img id="creativeCanvasImage" alt="تصميم الدعوة" draggable="false">
+                    <div id="creativeImageOverlays"></div>
+                    <template id="creativeImageOverlayTemplate">
+                        <div class="creative-editor-image-overlay">
+                            <img alt="" draggable="false">
+                            <button type="button" class="creative-editor-region-target"></button>
+                            <button type="button" class="creative-editor-handle" data-overlay-resize></button>
+                        </div>
+                    </template>
                     <div id="creativeCanvasFields" class="creative-editor-overlays"></div>
                 </div>
             </div>
-            <p class="creative-editor-hint">اضغط على الحقل للكتابة، واسحبه لتحريكه أو اسحب المقبض لتغيير حجمه.</p>
+            <p class="creative-editor-hint">اضغط على حقل أو صورة لتحديدها، واسحب العنصر أو مقبضه لتغيير الموضع أو الحجم.</p>
         </div>
-        <aside class="creative-editor-inspector" aria-label="إعدادات الحقول">
-            <h4>حقول الكتابة</h4>
-            <div id="creativeFieldList" class="creative-editor-field-list"></div>
-            <p id="creativeFieldsEmpty" class="creative-editor-hint">تظهر إعدادات الحقل بعد تحديد مكانه على التصميم.</p>
+        <aside class="creative-editor-inspector" aria-label="إعدادات العنصر">
+            <h4>إعدادات العنصر</h4>
+            <p id="creativeFieldsEmpty" class="creative-editor-hint">حدّد حقلًا أو صورة على التصميم.</p>
+            <div id="creativeOverlaySettings" class="creative-editor-overlay-settings" hidden>
+                <button id="creativeReplaceImage" type="button" class="creative-editor-button">استبدال الصورة</button>
+                <button id="creativeRemoveImage" type="button" class="creative-editor-remove">إزالة الصورة المحددة</button>
+            </div>
             <div class="creative-editor-tools" role="group" aria-label="أدوات الحقل">
                 @foreach ([
                     'text' => ['تحرير', 'fa-pen-to-square'], 'font' => ['الخط', 'fa-font'],

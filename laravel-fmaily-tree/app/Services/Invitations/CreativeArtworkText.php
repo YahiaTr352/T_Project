@@ -13,7 +13,7 @@ class CreativeArtworkText
     {
         $source = $this->readImage($template->image_path);
         if ($background !== null) {
-            $cleaned = $this->decodeImage($background);
+            $cleaned = self::decodeImage($background);
             if (! $cleaned || imagesx($cleaned) * imagesy($source) !== imagesy($cleaned) * imagesx($source)
                 && abs(imagesx($cleaned) / imagesy($cleaned) - imagesx($source) / imagesy($source)) > .002) {
                 throw new InvitationException('اختر خلفية بنفس نسبة أبعاد التصميم الأصلي.', 'CREATIVE_BACKGROUND_DIMENSIONS');
@@ -27,7 +27,7 @@ class CreativeArtworkText
 
     public function prepareUpload(string $bytes, array $fields): GdImage
     {
-        $source = $this->decodeImage($bytes);
+        $source = self::decodeImage($bytes);
         if (! $source) {
             throw new InvitationException('تعذّرت قراءة صورة التصميم.', 'CREATIVE_IMAGE_INVALID');
         }
@@ -303,7 +303,7 @@ class CreativeArtworkText
         if (! $path || filter_var($path, FILTER_VALIDATE_URL) || ! $disk->exists($path)) {
             throw new InvitationException('الصورة الأصلية غير متاحة للتعديل.', 'CREATIVE_IMAGE_UNAVAILABLE', 422);
         }
-        $source = $this->decodeImage($disk->get($path));
+        $source = self::decodeImage($disk->get($path));
         if (! $source) {
             throw new InvitationException('تعذرت قراءة صورة التصميم.', 'CREATIVE_IMAGE_INVALID', 422);
         }
@@ -318,7 +318,7 @@ class CreativeArtworkText
         return $image;
     }
 
-    private function decodeImage(string $bytes): ?GdImage
+    public static function decodeImage(string $bytes): ?GdImage
     {
         $image = @imagecreatefromstring($bytes);
         if (! $image || ! str_starts_with($bytes, "\xff\xd8") || ! function_exists('exif_read_data')) {

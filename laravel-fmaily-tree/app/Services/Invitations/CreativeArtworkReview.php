@@ -22,10 +22,16 @@ class CreativeArtworkReview
         private CreativeTemplateService $creatives,
     ) {}
 
-    public function previewUpload(Person|User $actor, UploadedFile $file, string $input): array
+    public function previewUpload(Person|User $actor, UploadedFile $file, string $input, ?array $overlays = null): array
     {
-        [$fields, $samples] = $this->fields($input, freeform: true);
-        $bytes = $file->get();
+        [$fields, $samples] = $this->fields($input, freeform: true, allowEmpty: $overlays !== null);
+        $bytes = $overlays === null ? $file->get() : CreativeImageOverlay::compose($file->get(), $overlays);
+        if (! $fields) {
+            return [
+                'design' => 'data:image/png;base64,'.base64_encode($bytes),
+                'proof' => $this->uploadProof($actor, $bytes, $fields, $samples),
+            ];
+        }
         $cleaned = $this->artwork->prepareUpload($bytes, $fields);
         $draft = new CreativeTemplate([
             'image_path' => 'upload-preview',
@@ -50,44 +56,48 @@ class CreativeArtworkReview
         return $result;
     }
 
-    public function submitUpload(Person|User $actor, UploadedFile $file, string $type, ?string $name, ?string $input, ?string $proof, ?string $description = null): CreativeTemplate
+    public function submitUpload(Person|User $actor, UploadedFile $file, string $type, ?string $name, ?string $input, ?string $proof, ?string $description = null, ?array $overlays = null): CreativeTemplate
     {
-        $fields = $path = null;
+        $fields = $path = $layers = null;
+        $regions = [];
+        $composed = $overlays === null ? null : CreativeImageOverlay::compose($file->get(), $overlays, $regions);
         $disk = Storage::disk('public');
         if ($input !== null) {
-            [$fields, $samples] = $this->fields($input, freeform: true);
-            $bytes = $file->get();
+            [$fields, $samples] = $this->fields($input, freeform: true, allowEmpty: $overlays !== null);
+            $bytes = $composed ?? $file->get();
             if (! $proof || ! hash_equals($this->uploadProof($actor, $bytes, $fields, $samples), $proof)) {
                 throw new InvitationException('تعذّر التحقق من آخر تعديلات التصميم. أعد محاولة الحفظ.', 'CREATIVE_ARTWORK_PREVIEW_REQUIRED');
             }
-            $background = $this->artwork->prepareUpload($bytes, $fields);
-            $path = 'creative-templates/prepared/'.Str::uuid().'.png';
-            if (! $disk->put($path, $this->encode($background))) {
-                throw new InvitationException('تعذّر حفظ خلفية القالب.', 'CREATIVE_RENDER_FAILED');
+            if ($fields) {
+                $background = $this->artwork->prepareUpload($bytes, $fields);
+                $path = 'creative-templates/prepared/'.Str::uuid().'.png';
+                if (! $disk->put($path, $this->encode($background))) {
+                    throw new InvitationException('تعذّر حفظ خلفية القالب.', 'CREATIVE_RENDER_FAILED');
+                }
             }
-        }
-
-        $upload = fn (?Person $member) => $this->creatives->upload(
-            $member, $file, $name, $description, invitationType: $type, publicationConsent: true,
-            designMode: $member || $fields ? CreativeTemplate::MODE_WEB_ARTWORK : CreativeTemplate::MODE_READY,
-            editableImage: $path, editableText: $fields,
-        );
-
-        if ($actor instanceof Person) {
-            return $upload($actor);
         }
 
         $template = null;
         try {
+            if ($overlays) {
+                $layers = CreativeImageOverlay::storeLayers($file->get(), $overlays, $regions);
+            }
+            $upload = fn (?Person $member) => $this->creatives->upload(
+                $member, $file, $name, $description, invitationType: $type, publicationConsent: true,
+                designMode: $member || $fields ? CreativeTemplate::MODE_WEB_ARTWORK : CreativeTemplate::MODE_READY,
+                editableImage: $path, editableText: $fields ?: null, composedImage: $composed, imageLayers: $layers,
+            );
+            if ($actor instanceof Person) {
+                return $upload($actor);
+            }
+
             return DB::transaction(function () use ($actor, $upload, &$template) {
                 $template = $upload(null);
 
                 return $this->creatives->approve($template, $actor);
             });
         } catch (\Throwable $error) {
-            if ($template) {
-                $disk->delete(array_filter([$template->image_path, $path]));
-            }
+            $disk->delete(array_values(array_filter([$template?->image_path, $path, ...CreativeImageOverlay::paths($layers)])));
             throw $error;
         }
     }
@@ -99,15 +109,35 @@ class CreativeArtworkReview
         return hash_hmac('sha256', serialize([$owner, hash('sha256', $bytes), $fields, $samples]), (string) config('app.key'));
     }
 
-    public function updateDesign(CreativeTemplate $template, array $metadata, ?UploadedFile $file, ?string $input, string $revision): CreativeTemplate
+    public function renderPersonal(CreativeTemplate $template, string $input, string $revision, array $overlays): string
+    {
+        if ($template->designMode() === CreativeTemplate::MODE_SVG || ! hash_equals($template->editRevision(), $revision)) {
+            throw new InvitationException('تغيّر القالب. افتحه مجددًا قبل تعديل الدعوة.', 'CREATIVE_EDIT_CHANGED', 409);
+        }
+        [$fields] = $this->fields($input, freeform: true, allowEmpty: true);
+        $base = $this->readImage($template->editorImagePath());
+        $bytes = CreativeImageOverlay::compose($base, CreativeImageOverlay::resolve($overlays, $template->image_layers));
+        if (! $fields) {
+            return 'data:image/png;base64,'.base64_encode($bytes);
+        }
+
+        $draft = clone $template;
+        $draft->design_mode = CreativeTemplate::MODE_WEB_ARTWORK;
+        $draft->editable_text = $fields;
+
+        return $this->renderer->renderEditableArtwork($draft, inlinePreview: true, cleaned: $this->artwork->prepareUpload($bytes, $fields))
+            ?? throw new InvitationException('تعذّر تجهيز صورة الدعوة.', 'CREATIVE_RENDER_FAILED');
+    }
+
+    public function updateDesign(CreativeTemplate $template, array $metadata, ?UploadedFile $file, ?string $input, string $revision, ?array $overlays = null): CreativeTemplate
     {
         [$fields] = $input === null ? [null] : $this->fields($input, freeform: true, allowEmpty: true);
         $disk = Storage::disk('public');
-        $imagePath = $preparedPath = null;
+        $imagePath = $preparedPath = $layers = null;
         $previous = [];
 
         try {
-            $saved = DB::transaction(function () use ($template, $metadata, $file, $fields, $revision, $disk, &$imagePath, &$preparedPath, &$previous) {
+            $saved = DB::transaction(function () use ($template, $metadata, $file, $fields, $revision, $overlays, $disk, &$imagePath, &$preparedPath, &$layers, &$previous) {
                 $template = CreativeTemplate::lockForUpdate()->findOrFail($template->id);
                 if (! hash_equals($template->editRevision(), $revision)) {
                     throw new InvitationException('تغيّر التصميم. افتحه مجددًا قبل الحفظ.', 'CREATIVE_EDIT_CHANGED', 409);
@@ -116,7 +146,7 @@ class CreativeArtworkReview
                 if ($template->invitation_type !== $metadata['invitation_type']) {
                     $metadata['text_layout'] = CreativeTextLayout::reclassify($template, $metadata['invitation_type']);
                 }
-                if ($file === null && $fields === null) {
+                if ($file === null && $fields === null && $overlays === null) {
                     $template->update($metadata);
 
                     return $template;
@@ -125,16 +155,34 @@ class CreativeArtworkReview
                 if ($file === null && $template->designMode() === CreativeTemplate::MODE_SVG) {
                     throw new InvitationException('استخدم محرّر SVG لتعديل حقول الملف.', 'CREATIVE_IMAGE_INVALID');
                 }
-                if ($file !== null) {
-                    $imagePath = $file->store('creative-templates', 'public');
-                    if (! $imagePath) {
-                        throw new InvitationException('تعذّر حفظ صورة التصميم.', 'CREATIVE_IMAGE_STORAGE');
-                    }
+                $composed = null;
+                if ($overlays !== null) {
+                    $base = $file?->get() ?? $this->readImage($template->editorImagePath());
+                    $regions = [];
+                    $overlays = CreativeImageOverlay::resolve($overlays, $file ? null : $template->image_layers);
+                    $composed = CreativeImageOverlay::compose($base, $overlays, $regions);
+                    $layers = $overlays ? CreativeImageOverlay::storeLayers($base, $overlays, $regions) : null;
+                }
+                if ($file !== null || $composed !== null) {
+                    $imagePath = $this->creatives->storeImage($file, $composed);
                     $previous['image'] = $template->image_path;
                     $previous['svg'] = $template->svg_path;
+                    $previous['layers'] = CreativeImageOverlay::paths($template->image_layers);
+                    $metadata['image_layers'] = $layers;
+                }
+                if ($file === null && $fields === null) {
+                    $fields = $template->editable_text;
+                    if (! $fields) {
+                        $template->update($metadata + ['image_path' => $imagePath]);
+
+                        return $template;
+                    }
+                    if ($template->designMode() === CreativeTemplate::MODE_ARTWORK) {
+                        $fields = array_map(fn (array $field) => $field + ['replacePrinted' => true], $fields);
+                    }
                 }
                 if ($fields) {
-                    $bytes = $file?->get() ?? $this->readOriginal($template);
+                    $bytes = $composed ?? $file?->get() ?? $this->readOriginal($template);
                     $background = $this->artwork->prepareUpload($bytes, $fields);
                     $draft = clone $template;
                     $draft->image_path = $imagePath ?? $template->image_path;
@@ -164,12 +212,12 @@ class CreativeArtworkReview
                 return $template;
             });
         } catch (\Throwable $error) {
-            $disk->delete(array_filter([$imagePath, $preparedPath]));
+            $disk->delete(array_values(array_filter([$imagePath, $preparedPath, ...CreativeImageOverlay::paths($layers)])));
             throw $error;
         }
 
         $disk->delete(array_values(array_filter([
-            $previous['image'] ?? null, $previous['prepared'] ?? null,
+            $previous['image'] ?? null, $previous['prepared'] ?? null, ...($previous['layers'] ?? []),
         ], fn ($path) => $path && str_starts_with($path, 'creative-templates/'))));
         if (! empty($previous['svg'])) {
             Storage::disk('local')->delete($previous['svg']);
@@ -276,7 +324,11 @@ class CreativeArtworkReview
 
     private function readOriginal(CreativeTemplate $template): string
     {
-        $path = $template->image_path;
+        return $this->readImage($template->image_path);
+    }
+
+    private function readImage(?string $path): string
+    {
         $bytes = $path && ! filter_var($path, FILTER_VALIDATE_URL) ? Storage::disk('public')->get($path) : null;
         if ($bytes === null) {
             throw new InvitationException('الصورة الأصلية غير متاحة للتعديل.', 'CREATIVE_IMAGE_UNAVAILABLE');
@@ -332,12 +384,6 @@ class CreativeArtworkReview
             }
             if ($field['x'] + $field['width'] > 100.00001 || $field['y'] + $field['height'] > 100.00001) {
                 throw ValidationException::withMessages(['fields' => 'أبقِ حدود كل حقل داخل الصورة.']);
-            }
-            foreach ($fields as $other) {
-                if ($field['x'] < $other['x'] + $other['width'] && $other['x'] < $field['x'] + $field['width']
-                    && $field['y'] < $other['y'] + $other['height'] && $other['y'] < $field['y'] + $field['height']) {
-                    throw ValidationException::withMessages(['fields' => 'حدّد كل حقل في مساحة منفصلة عن بقية الحقول.']);
-                }
             }
             $fields[$key] = $field;
             if ($sample !== '') {

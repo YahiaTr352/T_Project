@@ -16,6 +16,8 @@
             border-radius: 4px; color: white; background: #145740; font-size: .75rem; font-weight: 700;
         }
         .visual-preview-field[data-label-inside] span { top: 0; bottom: auto; }
+        .visual-preview-field[data-image-layer] { border-color: #2563eb; background: #3b82f64d; }
+        .visual-preview-field[data-image-layer] span { background: #1d4ed8; }
     </style>
 @endif
 
@@ -52,7 +54,7 @@
                 <div class="d-flex flex-wrap" style="gap:8px;">
                     @if ($showFields)
                         <button type="button" class="btn btn-sm btn-outline-secondary font-bold" data-visual-preview-fields-toggle
-                            aria-pressed="true" aria-controls="{{ $id }}Fields" hidden>أماكن المتغيّرات</button>
+                            aria-pressed="true" aria-controls="{{ $id }}Fields" hidden>أماكن الحقول والصور</button>
                     @endif
                     <a
                         data-visual-preview-open

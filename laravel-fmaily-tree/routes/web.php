@@ -112,6 +112,10 @@ Route::prefix('invitations')->name('invitations.')->group(function () {
         Route::post('/creatives/field-preview', [\App\Http\Controllers\InvitationController::class, 'previewCreativeFields'])
             ->middleware('throttle:invitation-artwork-preview')->name('creatives.fields.preview');
         Route::get('/creatives/{id}/preview-image', [\App\Http\Controllers\InvitationController::class, 'previewCreativeArtwork'])->whereNumber('id')->name('creatives.preview-image');
+        Route::get('/creatives/{id}/editor', [\App\Http\Controllers\InvitationController::class, 'personalCreativeEditor'])->whereNumber('id')->name('creatives.editor');
+        Route::get('/creatives/{id}/editor-image', [\App\Http\Controllers\InvitationController::class, 'personalCreativeImage'])->whereNumber('id')->name('creatives.editor-image');
+        Route::post('/creatives/{id}/editor', [\App\Http\Controllers\InvitationController::class, 'previewPersonalCreative'])
+            ->whereNumber('id')->middleware('throttle:invitation-artwork-preview')->name('creatives.editor.preview');
         Route::get('/creatives/{id}/svg-source', [\App\Http\Controllers\InvitationController::class, 'creativeSvgSource'])->whereNumber('id')->name('creatives.svg-source');
         Route::post('/creatives/{id}/publication-consent', [\App\Http\Controllers\InvitationController::class, 'consentToCreativePublication'])->whereNumber('id')->name('creatives.consent');
         Route::get('/logs', [\App\Http\Controllers\InvitationController::class, 'logs'])->name('logs');

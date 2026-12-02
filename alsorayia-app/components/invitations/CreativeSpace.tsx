@@ -124,9 +124,9 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
     }
   };
 
-  const renderPreview = async (fields: CreativeUploadField[]) => {
+  const renderPreview = async (fields: CreativeUploadField[], overlays?: PreparedCreativeUpload['overlays']) => {
     if (!artwork) throw new Error('اختر صورة التصميم أولًا.');
-    const result = await previewCreativeUpload(artwork, fields);
+    const result = overlays ? await previewCreativeUpload(artwork, fields, overlays) : await previewCreativeUpload(artwork, fields);
     if (!result.success || !result.data?.design || !result.data.proof) throw new Error(extractInvitationError(result));
     return result.data;
   };
@@ -140,7 +140,9 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
         name,
         invitationType: type,
         publicationConsent: agreed,
-        ...(prepared ? { prepared: { fields: prepared.fields, proof: prepared.proof } } : {}),
+        ...(prepared ? {
+          prepared: { fields: prepared.fields, proof: prepared.proof, ...(prepared.overlays ? { overlays: prepared.overlays } : {}) },
+        } : {}),
       });
       if (!result.success) {
         setFeedback({ text: extractInvitationError(result), error: true });
@@ -333,7 +335,7 @@ export function CreativeSpace({ active, types }: { active: boolean; types: Retur
           </Pressable>
           {prepared ? (
             <ThemedText style={[styles.text, { color: palette.primary }]}>
-              {`الحقول المحفوظة (${prepared.fields.length})`}
+              {prepared.fields.length ? `الحقول المحفوظة (${prepared.fields.length})` : 'التصميم جاهز للإرسال'}
             </ThemedText>
           ) : null}
         </View>

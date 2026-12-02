@@ -10,7 +10,9 @@ use App\Models\InvitationBackground;
 use App\Models\NotificationGroup;
 use App\Models\Person;
 use App\Services\Invitations\CreativeArtworkReview;
+use App\Services\Invitations\CreativeImageOverlay;
 use App\Services\Invitations\CreativeTemplateService;
+use App\Services\Invitations\CreativeTextLayout;
 use App\Services\Invitations\CreativeSvgArtwork;
 use App\Services\Invitations\InvitationDispatchService;
 use App\Services\Invitations\InvitationGroupService;
@@ -137,13 +139,81 @@ class InvitationController extends Controller
         $validated = $request->validate([
             'image' => CreativeTemplateService::ARTWORK_RULES,
             'fields' => 'required|string|json|max:30000',
-        ]);
+        ] + CreativeImageOverlay::RULES);
         try {
-            return response()->json($review->previewUpload($request->attributes->get('identity_person'), $request->file('image'), $validated['fields']));
+            return response()->json($review->previewUpload($request->attributes->get('identity_person'), $request->file('image'), $validated['fields'], CreativeImageOverlay::layers($validated)));
         } catch (InvitationException $exception) {
             return response()->json(['message' => $exception->getMessage(), 'code' => $exception->errorCode], $exception->httpStatus);
         }
     }
+
+    private function personalCreative(int $id): CreativeTemplate
+    {
+        $creative = CreativeTemplate::visibleInPicker()->forEditablePicker()->findOrFail($id);
+        abort_if($creative->designMode() === CreativeTemplate::MODE_SVG || ! $creative->editorImagePath()
+            || filter_var($creative->editorImagePath(), FILTER_VALIDATE_URL), 404);
+
+        return $creative;
+    }
+
+    public function personalCreativeEditor(int $id): JsonResponse
+    {
+        $creative = $this->personalCreative($id);
+        $fields = $creative->editorTextFields();
+        $legacyText = false;
+        if (! $fields && $creative->design_mode === CreativeTemplate::MODE_OVERLAY) {
+            $definition = CreativeTextLayout::editableFields($creative->invitation_type)[0] ?? null;
+            if ($definition && mb_strlen($definition['sample']) <= 255) {
+                $layout = CreativeTextLayout::messageLayout($creative->invitation_type, $creative->text_layout)['message'];
+                unset($layout['inline'], $layout['italic'], $layout['underline']);
+                $fields['creative_text_1'] = $layout + [
+                    'label' => $definition['label'], 'text' => $definition['sample'],
+                    'fontFamily' => 'amiri', 'color' => '#ffffff', 'alignment' => 'center', 'bold' => true,
+                ];
+                $legacyText = true;
+            }
+        }
+
+        return response()->json([
+            'revision' => $creative->editRevision(),
+            'source' => route('invitations.creatives.editor-image', $id, absolute: false),
+            'action' => route('invitations.creatives.editor.preview', $id, absolute: false),
+            'fields' => $fields,
+            'legacyText' => $legacyText,
+            'images' => $creative->editorImageLayers(),
+        ], headers: ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function personalCreativeImage(int $id): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $creative = $this->personalCreative($id);
+        $disk = Storage::disk('public');
+        abort_unless($disk->exists($creative->editorImagePath()), 404);
+
+        return $disk->response($creative->editorImagePath(), headers: ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function previewPersonalCreative(Request $request, int $id, CreativeArtworkReview $review): JsonResponse
+    {
+        $creative = $this->personalCreative($id);
+        $validated = $request->validate([
+            'fields' => 'required|string|json|max:30000',
+            'revision' => 'required|string|regex:/^[a-f0-9]{64}$/',
+        ] + CreativeImageOverlay::editorRules());
+        try {
+            $image = $review->renderPersonal($creative, $validated['fields'], $validated['revision'], CreativeImageOverlay::layers($validated) ?? []);
+
+            return response()->json(['image' => $image]);
+        } catch (InvitationException $error) {
+            return response()->json(['message' => $error->getMessage(), 'code' => $error->errorCode], $error->httpStatus);
+        }
+    }
+
+    private const PERSONAL_ARTWORK_RULES = [
+        'creative_id' => 'required_with:personal_fields|nullable|integer',
+        'personal_fields' => 'required_with:personal_revision|nullable|string|json|max:30000',
+        'personal_revision' => 'required_with:personal_fields|nullable|string|regex:/^[a-f0-9]{64}$/',
+    ];
 
     public function submitCreative(Request $request, CreativeSvgArtwork $svg, CreativeArtworkReview $review): RedirectResponse|JsonResponse
     {
@@ -154,7 +224,7 @@ class InvitationController extends Controller
             'publication_consent' => ['accepted'],
             'fields' => 'nullable|string|json|max:30000',
             'proof' => 'nullable|string|regex:/^[a-f0-9]{64}$/',
-        ], [
+        ] + CreativeImageOverlay::RULES, [
             'image.mimes' => 'اختر تصميمًا بصيغة JPG أو PNG أو WebP أو SVG.',
             'publication_consent.accepted' => 'يرجى الموافقة على عرض التصميم ضمن القوالب عند اعتماده.',
         ]);
@@ -163,10 +233,11 @@ class InvitationController extends Controller
         $owner = $request->attributes->get('identity_person');
         try {
             if ($file->getMimeType() === 'image/svg+xml') {
+                $request->validateWithBag('creative', ['image_overlay' => 'prohibited', 'image_overlays' => 'prohibited']);
                 $design = $svg->upload($owner, $file, $validated['invitation_type'], $validated['name'] ?? null);
             } else {
                 $request->validateWithBag('creative', ['image' => CreativeTemplateService::ARTWORK_RULES]);
-                $design = $review->submitUpload($owner, $file, $validated['invitation_type'], $validated['name'] ?? null, $validated['fields'] ?? null, $validated['proof'] ?? null);
+                $design = $review->submitUpload($owner, $file, $validated['invitation_type'], $validated['name'] ?? null, $validated['fields'] ?? null, $validated['proof'] ?? null, overlays: CreativeImageOverlay::layers($validated));
             }
         } catch (InvitationException $e) {
             if ($request->expectsJson()) {
@@ -205,7 +276,7 @@ class InvitationController extends Controller
         /** @var Person $person */
         $person = $request->attributes->get('identity_person');
 
-        $validated = $request->validate([
+        $validated = $request->validate(self::PERSONAL_ARTWORK_RULES + [
             'channels' => 'required|array|min:1',
             'channels.*' => 'in:whatsapp,push',
             'recipient_type' => 'required|in:persons,group,external',
@@ -230,7 +301,7 @@ class InvitationController extends Controller
             'media' => 'nullable|file|max:16384',
             'svg_card' => 'nullable|'.CreativeSvgArtwork::PNG_RULES,
             'background_id' => 'nullable|integer',
-        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES, [], [
+        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES + CreativeImageOverlay::editorRules(), [], [
             'channels' => 'قنوات الإرسال',
             'recipient_type' => 'نوع المستلمين',
             'person_ids' => 'الأشخاص',
@@ -263,6 +334,9 @@ class InvitationController extends Controller
                 'creative_id' => $validated['creative_id'] ?? null,
                 'creative_edit_source' => $validated['creative_edit_source'] ?? null,
                 'creative_text_styles' => $validated['creative_text_styles'] ?? [],
+                'personal_fields' => $validated['personal_fields'] ?? null,
+                'personal_revision' => $validated['personal_revision'] ?? null,
+                'image_overlays' => CreativeImageOverlay::layers($validated),
             ] + self::TYPOGRAPHY);
         } catch (InvitationException $e) {
             return back()->withInput()->with('error', $e->getMessage());
@@ -495,7 +569,7 @@ class InvitationController extends Controller
         /** @var Person $person */
         $person = $request->attributes->get('identity_person');
 
-        $validated = $request->validate([
+        $validated = $request->validate(self::PERSONAL_ARTWORK_RULES + [
             'body' => 'nullable|string',
             'template_key' => 'nullable|string',
             'template_vars' => 'nullable|array',
@@ -508,7 +582,7 @@ class InvitationController extends Controller
             'background_id' => 'nullable|integer',
             'creative_id' => 'nullable|integer',
             'svg_card' => 'nullable|'.CreativeSvgArtwork::PNG_RULES,
-        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES) + self::TYPOGRAPHY;
+        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES + CreativeImageOverlay::editorRules()) + self::TYPOGRAPHY;
 
         try {
             $creative = $this->dispatcher->creativeFor($validated, allowWeb: true);
@@ -527,6 +601,13 @@ class InvitationController extends Controller
                 $sampleId = $group->persons()->whereKeyNot($person->id)->first()?->id;
             }
             $preview = $this->dispatcher->preview($person, $validated, $sampleId ? (int) $sampleId : null, $validated['external_name'] ?? null);
+            if ($creative && isset($validated['personal_fields'])) {
+                $image = app(CreativeArtworkReview::class)->renderPersonal(
+                    $creative, $validated['personal_fields'], $validated['personal_revision'], CreativeImageOverlay::layers($validated) ?? [],
+                );
+
+                return response()->json(['success' => true, 'preview' => $preview, 'web_card_image_url' => $image]);
+            }
             $card = $creative ? $this->dispatcher->creativeCard($creative, $person, $validated) : null;
             if (! $creative && ! empty($validated['background_id'])) {
                 $background = InvitationBackground::approved()->find($validated['background_id']);

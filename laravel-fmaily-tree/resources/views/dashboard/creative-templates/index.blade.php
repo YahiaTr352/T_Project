@@ -160,7 +160,7 @@
                     <x-dashboard.visual.library-card
                         :id="$ct->id"
                         :imageUrl="$previewUrls[$ct->id]"
-                        :previewFields="$ct->editableTextFields()"
+                        :previewFields="$ct->previewRegions()"
                         :name="$ct->name"
                         :description="$ct->description"
                         :uploaderName="$ct->uploader?->full_name ?? ($ct->publication_consented_at ? 'عضو سابق' : null)"

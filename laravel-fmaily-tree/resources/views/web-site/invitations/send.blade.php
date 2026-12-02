@@ -2,8 +2,17 @@
 
 @section('title', 'إرسال دعوة')
 
+@section('head')
+    <link rel="stylesheet" href="{{ asset('css/invitations/creative-field-editor.css') }}?v={{ filemtime(public_path('css/invitations/creative-field-editor.css')) }}">
+@endsection
+
 @section('extra_styles')
     @include('web-site.invitations.partials.typography-fonts')
+    #personalCreativeDialog { width: min(96vw, 70rem); max-width: none; max-height: 92dvh; padding: 0; overflow: hidden; }
+    #personalCreativeDialog[open], #personalCreativeDialog > form { display: flex; flex-direction: column; min-height: 0; }
+    #personalCreativeDialog .inv-dialog-content { overflow: auto; }
+    #personalCreativeDialog :is(.inv-dialog-header, .inv-dialog-footer) { flex-shrink: 0; }
+    #personalCreativeDialog .inv-dialog-footer button { flex: 0 0 auto; }
     .invitation-typed-text {
         font-family: 'Invitation Amiri', Amiri, serif;
         font-weight: 700;
@@ -233,7 +242,7 @@
                 <div class="flex flex-wrap items-center gap-3">
                     <button type="button" id="preparedArtworkOpen" aria-haspopup="dialog" aria-controls="preparedArtworkDialog"
                         class="inv-pill px-4 py-2 text-xs cursor-pointer" hidden>
-                        <i class="fas fa-pen ml-1" aria-hidden="true"></i> تعديل كتابة القالب
+                        <i class="fas fa-pen ml-1" aria-hidden="true"></i> تعديل القالب
                     </button>
                     <button type="button" id="creativeClear" class="text-xs font-bold underline inv-muted cursor-pointer" hidden>إزالة قالب الصورة</button>
                 </div>
@@ -258,6 +267,9 @@
                                     data-prepared-artwork="{{ $creative->hasPreparedArtwork() || $creative->designMode() === \App\Models\CreativeTemplate::MODE_SVG ? 'true' : 'false' }}"
                                     data-artwork-revision="{{ $creative->artworkRevision() }}"
                                     data-editable-image="{{ $creative->editableImageUrl() }}"
+                                    @if ($creative->designMode() !== \App\Models\CreativeTemplate::MODE_SVG && $creative->editorImagePath() && ! filter_var($creative->editorImagePath(), FILTER_VALIDATE_URL))
+                                        data-personal-editor="{{ route('invitations.creatives.editor', $creative->id, absolute: false) }}"
+                                    @endif
                                     @if ($creative->designMode() === \App\Models\CreativeTemplate::MODE_SVG)
                                         data-svg-source="{{ route('invitations.creatives.svg-source', $creative->id, absolute: false) }}"
                                     @endif
@@ -458,6 +470,25 @@
 
     </form>
 
+    <dialog id="personalCreativeDialog" aria-labelledby="personalCreativeTitle" dir="rtl" class="inv-dialog inv-creative-page">
+        <header class="inv-dialog-header">
+            <h2 id="personalCreativeTitle">تعديل القالب لهذه الدعوة</h2>
+            <button type="button" data-inv-close class="inv-dialog-close" aria-label="إغلاق المحرّر"><i class="fas fa-times" aria-hidden="true"></i></button>
+        </header>
+        <form id="creativeSubmission" method="POST" data-edit-design data-personal-editor>
+            @csrf
+            <input type="hidden" name="revision">
+            <div class="inv-dialog-content">
+                @include('web-site.invitations.partials.creative-field-editor', ['editingSavedDesign' => true])
+            </div>
+            <footer class="inv-dialog-footer creative-editor-footer">
+                <p id="submissionStatus" class="creative-editor-status" role="status"></p>
+                <button type="button" data-inv-close class="inv-btn-outline">إلغاء</button>
+                <button type="submit" id="submissionSend" class="creative-editor-button creative-editor-primary" disabled>تطبيق التعديلات</button>
+            </footer>
+        </form>
+    </dialog>
+
     <dialog id="invitationPreviewDialog" aria-labelledby="invitationPreviewTitle" dir="rtl"
         class="inv-dialog inv-sheet">
         <header class="inv-dialog-header">
@@ -483,6 +514,8 @@
     @include('web-site.invitations.partials.tree-picker-script')
     <script src="{{ asset('js/invitations/editable-svg.js') }}?v={{ filemtime(public_path('js/invitations/editable-svg.js')) }}" defer></script>
     <script src="{{ asset('js/invitations/prepared-artwork.js') }}?v={{ filemtime(public_path('js/invitations/prepared-artwork.js')) }}" defer></script>
+    <script src="{{ asset('js/invitations/creative-field-editor.js') }}?v={{ filemtime(public_path('js/invitations/creative-field-editor.js')) }}" defer></script>
+    <script src="{{ asset('js/invitations/personal-creative.js') }}?v={{ filemtime(public_path('js/invitations/personal-creative.js')) }}" defer></script>
     <script>
         const templates = @json($templates);
         const invitationForm = document.getElementById('invitationForm');
@@ -703,8 +736,9 @@
             const requestId = ++previewRequest;
             const data = new FormData();
             for (const [name, value] of new FormData(invitationForm)) {
-                if (name.startsWith('template_vars[') || name.startsWith('creative_text_styles[')
-                    || ['_token', 'title', 'body', 'template_key', 'creative_id', 'creative_edit_source', 'svg_card', 'background_id', 'recipient_type'].includes(name)) {
+                if (name.startsWith('template_vars[') || name.startsWith('creative_text_styles[') || name.startsWith('image_overlays[')
+                    || ['_token', 'title', 'body', 'template_key', 'creative_id', 'creative_edit_source', 'svg_card', 'background_id', 'recipient_type',
+                        'personal_fields', 'personal_revision'].includes(name)) {
                     data.append(name, value);
                 }
                 if (name === 'person_ids[]' && !data.has('person_id')) data.set('person_id', value);

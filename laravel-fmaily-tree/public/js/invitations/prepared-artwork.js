@@ -32,12 +32,13 @@
 
     function selectedCard() {
         return Array.from(document.querySelectorAll('.creative-pick')).find((item) =>
-            item.dataset.id === selection.value && item.dataset.preparedArtwork === 'true');
+            item.dataset.id === selection.value && (item.dataset.preparedArtwork === 'true' || item.dataset.personalEditor));
     }
 
     function syncSelection() {
         const selected = selectedCard();
         open.hidden = !selected;
+        open.setAttribute('aria-controls', selected?.dataset.personalEditor ? 'personalCreativeDialog' : 'preparedArtworkDialog');
         if (applied.dataset.templateId !== selection.value || artworkSource.value !== (selected?.dataset.artworkRevision ?? '')) {
             delete applied.dataset.previewImage;
             appliedStyles = {};
@@ -278,7 +279,7 @@
 
     open.addEventListener('click', () => {
         card = selectedCard();
-        if (!card) return;
+        if (!card || card.dataset.personalEditor) return;
         draftStyles = Object.fromEntries(Object.entries(appliedStyles).map(([key, style]) => [key, { ...style }]));
         cleanSource = undefined;
         live.hidden = true;

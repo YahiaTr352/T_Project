@@ -209,6 +209,18 @@ class InvitationDispatchService
 
     public function creativeCard(CreativeTemplate $creative, Person $sender, array $payload): ?string
     {
+        if (isset($payload['personal_fields'])) {
+            $image = app(CreativeArtworkReview::class)->renderPersonal(
+                $creative, $payload['personal_fields'], $payload['personal_revision'], $payload['image_overlays'] ?? [],
+            );
+            $path = 'notifications/cards/'.\Illuminate\Support\Str::uuid().'.png';
+            $bytes = base64_decode(substr($image, strlen('data:image/png;base64,')), true);
+            if (! $bytes || ! Storage::disk('public')->put($path, $bytes)) {
+                throw new InvitationException('تعذّر حفظ صورة الدعوة.', 'CREATIVE_RENDER_FAILED');
+            }
+
+            return $path;
+        }
         if ($creative->designMode() === CreativeTemplate::MODE_SVG) {
             return app(CreativeSvgArtwork::class)->card($creative, $payload['template_vars'] ?? [], $payload['svg_card'] ?? null);
         }

@@ -322,6 +322,59 @@ class CreativeSvgArtworkTest extends TestCase
         $this->assertSame(route('dashboard.creatives.svg.edit', $template, absolute: false), $redirect);
     }
 
+    public function test_multiple_images_are_composed_on_dashboard_upload_edit_and_member_submissions(): void
+    {
+        $this->identity();
+        $overlay = fn (int $color, int $x) => ['image' => $this->png($color), 'x' => $x, 'y' => 50, 'size' => 50];
+        $payload = fn () => [
+            'image' => $this->png(), 'image_overlays' => [$overlay(0x12882e, 0), $overlay(0x982a20, 100)],
+            'invitation_type' => 'greeting', 'publication_consent' => 1,
+        ];
+        $this->postJson('/api/v1/invitations/creatives/field-preview', [
+            'image' => $this->png(), 'image_overlay' => $overlay(0x12882e, 50), 'fields' => '[]',
+        ])->assertOk();
+        $preview = $this->postJson('/api/v1/invitations/creatives/field-preview', $payload() + ['fields' => '[]'])
+            ->assertOk()->json('data');
+        $this->postJson('/api/v1/invitations/creatives', array_replace($payload(), [
+            'image_overlays' => [$overlay(0x12882e, 0), $overlay(0x982a20, 70)],
+        ]) + [
+            'fields' => '[]', 'proof' => $preview['proof'],
+        ])->assertUnprocessable();
+        $mobileId = $this->postJson('/api/v1/invitations/creatives', $payload() + [
+            'fields' => '[]', 'proof' => $preview['proof'],
+        ])->assertCreated()->json('data.template.id');
+        $this->get('/invitations/creatives')->assertOk()->assertSee('إضافة صورة')->assertSee('data-overlay-resize', false);
+        $this->postJson('/invitations/creatives', $payload() + ['name' => 'صورة الموقع'])->assertCreated();
+
+        $this->editor();
+        $this->get('/dashboard/creative-templates')->assertOk()->assertSee('إضافة صورة')->assertSee('data-overlay-resize', false);
+        $adminId = $this->postJson('/dashboard/creative-templates', $payload())
+            ->assertCreated()->json('data.template.id');
+        foreach ([$mobileId, $adminId, CreativeTemplate::where('name', 'صورة الموقع')->sole()->id] as $id) {
+            $template = CreativeTemplate::findOrFail($id);
+            $image = imagecreatefromstring(Storage::disk('public')->get($template->image_path));
+            $this->assertSame(0x12882e, imagecolorat($image, 100, 210));
+            $this->assertSame(0x982a20, imagecolorat($image, 700, 210));
+            $this->assertSame(0xffe5c8, imagecolorat($image, 0, 0));
+        }
+
+        $original = CreativeTemplate::findOrFail($adminId);
+        $edit = "/dashboard/creative-templates/{$adminId}/edit";
+        $this->get($edit)->assertOk()->assertSee('إضافة صورة')->assertSee('استبدال الصورة')
+            ->assertSee('id="creativeOverlaySettings" class="creative-editor-overlay-settings" hidden', false)
+            ->assertDontSee('id="creativeImageList"', false)->assertDontSee('id="creativeFieldList"', false);
+        $this->postJson($edit, [
+            'name' => 'تصميم محدث', 'invitation_type' => 'greeting', 'revision' => $original->editRevision(),
+            'image_overlays' => [$overlay(0x982a20, 50), $overlay(0x12882e, 55)],
+        ])->assertOk();
+        $saved = $original->fresh();
+        $this->assertSame(CreativeTemplate::STATUS_APPROVED, $saved->status);
+        Storage::disk('public')->assertMissing($original->image_path);
+        $image = imagecreatefromstring(Storage::disk('public')->get($saved->image_path));
+        $this->assertSame(0x982a20, imagecolorat($image, 300, 210));
+        $this->assertSame(0x12882e, imagecolorat($image, 400, 210));
+    }
+
     public function test_shared_edit_form_can_replace_designs_without_changing_their_review_status(): void
     {
         $this->editor();
@@ -349,6 +402,80 @@ class CreativeSvgArtworkTest extends TestCase
             $this->assertSame('wedding', $template->invitation_type);
             Storage::disk('public')->assertMissing($path)->assertExists($template->image_path);
         }
+    }
+
+    public function test_saved_layers_can_be_reopened_and_personal_edits_only_change_the_sent_invitation(): void
+    {
+        $sender = $this->identity();
+        $recipient = $this->identity();
+        $this->editor();
+        $image = ['image' => $this->png(0x12882e), 'x' => 0, 'y' => 50, 'size' => 50];
+        $id = $this->postJson('/dashboard/creative-templates', [
+            'image' => $this->png(), 'image_overlays' => [$image], 'invitation_type' => 'greeting',
+        ])->assertCreated()->json('data.template.id');
+        $template = CreativeTemplate::findOrFail($id);
+        Storage::disk('public')->assertExists($template->image_layers['base']);
+        Storage::disk('public')->assertExists($template->image_layers['items'][0]['path']);
+        $this->get('/dashboard/creative-templates?status=approved')->assertOk()->assertSee('صورة مضافة')
+            ->assertSee('data-image-layer', false);
+        $adminEdit = "/dashboard/creative-templates/{$id}/edit";
+        $this->get($adminEdit)->assertOk()->assertSee('id="creativeSavedImages"', false);
+        $this->assertSame(Storage::disk('public')->get($template->image_layers['base']), $this->get($adminEdit.'/image')->streamedContent());
+
+        $field = [
+            'id' => 1, 'label' => 'حقل 1', 'text' => 'دعوة خاصة', 'x' => 35, 'y' => 35, 'width' => 25, 'height' => 15,
+            'fontFamily' => 'tajawal', 'fontSize' => 4, 'bold' => false, 'alignment' => 'center', 'color' => '#122234',
+        ];
+        $second = array_replace($field, ['id' => 2, 'label' => 'حقل 2', 'text' => 'أهلاً بكم', 'y' => 43]);
+        $fields = json_encode([$field, $second]);
+        $this->postJson($adminEdit, [
+            'name' => 'قالب بطبقات', 'invitation_type' => 'greeting', 'revision' => $template->editRevision(), 'fields' => $fields,
+            'image_overlays' => [['source' => 0, 'x' => 10, 'y' => 50, 'size' => 50]],
+        ])->assertOk();
+        $published = $template->fresh();
+        $this->assertCount(2, $published->editable_text);
+        $this->assertEquals(10, $published->image_layers['items'][0]['x']);
+
+        $this->identity($sender);
+        $editor = "/invitations/creatives/{$id}/editor";
+        $this->get('/invitations/send')->assertOk()->assertSee('data-personal-editor="'.$editor.'"', false)
+            ->assertSee('id="personalCreativeDialog"', false);
+        $this->getJson($editor)->assertOk()->assertJsonPath('revision', $published->editRevision())
+            ->assertJsonPath('images.0.position.x', 10)->assertJsonPath('fields.creative_text_1.text', 'دعوة خاصة');
+        $personalFields = json_encode([array_replace($field, ['text' => 'دعوتي الشخصية']), $second]);
+        $personalLayers = fn () => [
+            ['source' => 0, 'x' => 0, 'y' => 50, 'size' => 50],
+            ['image' => $this->png(0x982a20), 'x' => 100, 'y' => 50, 'size' => 50],
+        ];
+        $preview = $this->postJson($editor, [
+            'revision' => $published->editRevision(), 'fields' => $personalFields, 'image_overlays' => $personalLayers(),
+        ])->assertOk()->json('image');
+        $params = [
+            'creative_id' => $id, 'template_key' => 'greeting', 'personal_fields' => $personalFields,
+            'personal_revision' => $published->editRevision(),
+        ];
+        $this->postJson('/invitations/preview-message', $params + ['image_overlays' => $personalLayers()])
+            ->assertOk()->assertJsonPath('web_card_image_url', $preview);
+        $this->post('/invitations/send', $params + [
+            'image_overlays' => $personalLayers(), 'channels' => ['push'],
+            'recipient_type' => 'persons', 'person_ids' => [$recipient->id],
+        ])->assertRedirect(route('invitations.logs'));
+        $card = Notification::where('person_id', $sender->id)->sole()->media_path;
+        $this->assertSame($preview, 'data:image/png;base64,'.base64_encode(Storage::disk('public')->get($card)));
+        $this->assertSame($published->getRawOriginal(), $template->fresh()->getRawOriginal());
+
+        $this->identity($recipient);
+        $this->getJson($editor)->assertOk()->assertJsonCount(1, 'images')
+            ->assertJsonPath('fields.creative_text_1.text', 'دعوة خاصة');
+
+        $this->editor();
+        $this->postJson($adminEdit, [
+            'name' => 'قالب بطبقات', 'invitation_type' => 'greeting', 'revision' => $published->editRevision(),
+            'clear_image_overlays' => 1,
+        ])->assertOk();
+        $this->assertNull($template->fresh()->image_layers);
+        Storage::disk('public')->assertMissing($published->image_layers['base']);
+        Storage::disk('public')->assertMissing($published->image_layers['items'][0]['path']);
     }
 
     public function test_draft_svg_can_be_replaced_and_edited_without_being_approved(): void

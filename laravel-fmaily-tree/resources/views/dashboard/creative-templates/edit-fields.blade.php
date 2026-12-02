@@ -13,6 +13,7 @@
 
 @push('scripts')
     <script id="creativeSavedFields" type="application/json">@json($fields)</script>
+    <script id="creativeSavedImages" type="application/json">@json($template->editorImageLayers())</script>
     <script src="{{ asset('js/invitations/creative-field-editor.js') }}?v={{ filemtime(public_path('js/invitations/creative-field-editor.js')) }}" defer></script>
     <script>
         $('#visualUploadModal').one('hidden.bs.modal', function () {

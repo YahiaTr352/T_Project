@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CreativeTemplate;
 use App\Models\Person;
 use App\Services\Invitations\CreativeArtworkReview;
+use App\Services\Invitations\CreativeImageOverlay;
 use App\Services\Invitations\CreativeTemplateService;
 use App\Services\Invitations\CreativeTextLayout;
 use Illuminate\Http\JsonResponse;
@@ -67,10 +68,10 @@ class CreativeTemplateApiController extends Controller
         $validated = $request->validate([
             'image' => CreativeTemplateService::ARTWORK_RULES,
             'fields' => 'required|string|json|max:30000',
-        ]);
+        ] + CreativeImageOverlay::RULES);
 
         try {
-            $preview = $review->previewUpload($this->person($request), $request->file('image'), $validated['fields']);
+            $preview = $review->previewUpload($this->person($request), $request->file('image'), $validated['fields'], CreativeImageOverlay::layers($validated));
         } catch (InvitationException $e) {
             return $this->fail($e);
         }
@@ -88,7 +89,7 @@ class CreativeTemplateApiController extends Controller
             'publication_consent' => ['accepted'],
             'fields' => 'required_with:proof|prohibits:text_layout|nullable|string|json|max:30000',
             'proof' => 'nullable|string|size:64',
-        ] + CreativeTemplateService::designRules(), [
+        ] + CreativeTemplateService::designRules() + CreativeImageOverlay::RULES, [
             'image.required' => 'يرجى اختيار صورة التصميم.',
             'image.image' => 'الملف المرفوع يجب ان يكون صورة.',
             'image.max' => 'حجم الصورة يجب الا يتجاوز 16 ميجابايت.',
@@ -99,10 +100,10 @@ class CreativeTemplateApiController extends Controller
         ]);
 
         try {
-            $template = isset($validated['fields']) ? $review->submitUpload(
+            $template = isset($validated['fields']) || isset($validated['image_overlay']) || isset($validated['image_overlays']) ? $review->submitUpload(
                 $this->person($request), $request->file('image'), $validated['invitation_type'],
-                $validated['name'] ?? null, $validated['fields'], $validated['proof'] ?? null,
-                description: $validated['description'] ?? null,
+                $validated['name'] ?? null, $validated['fields'] ?? null, $validated['proof'] ?? null,
+                description: $validated['description'] ?? null, overlays: CreativeImageOverlay::layers($validated),
             ) : $this->creatives->upload(
                 $this->person($request),
                 $request->file('image'),
