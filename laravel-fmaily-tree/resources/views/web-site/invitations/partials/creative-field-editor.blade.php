@@ -15,21 +15,33 @@
     </button>
 </div>
 <section id="creativeFieldEditor" class="creative-field-editor" aria-label="محرّر المتغيّرات" hidden>
-    <header class="creative-editor-heading">
-        <button id="creativeAddField" type="button" class="creative-editor-button creative-editor-primary">
-            <i class="fas fa-plus" aria-hidden="true"></i> إضافة حقل
-        </button>
-        <button id="creativeAddImage" type="button" class="creative-editor-button">
-            <i class="fa-solid fa-image" aria-hidden="true"></i> إضافة صورة
-        </button>
-        <input id="creativeOverlayFile" type="file" accept="image/jpeg,image/png,image/webp"
-            data-max-images="{{ \App\Services\Invitations\CreativeImageOverlay::MAX_IMAGES }}" hidden>
-    </header>
-
     <div class="creative-editor-workspace">
         <div class="creative-editor-board">
             <div class="creative-editor-toolbar">
                 <label class="creative-editor-zoom">تكبير <input id="creativeZoom" type="range" min="100" max="250" step="10" value="100"></label>
+                <div role="group" class="creative-editor-actions" aria-label="عناصر التصميم">
+                    <div class="creative-editor-action-buttons">
+                        <button id="creativeAddToggle" type="button" class="creative-editor-button creative-editor-primary"
+                            aria-controls="creativeAddPanel" aria-expanded="false">
+                            <i class="fas fa-plus" aria-hidden="true"></i> إضافة
+                        </button>
+                        <button id="creativeElementToggle" type="button" class="creative-editor-button"
+                            aria-controls="creativeElementPanel" aria-expanded="false" disabled>
+                            <i class="fas fa-layer-group" aria-hidden="true"></i> المتغيّرات والصور المضافة
+                        </button>
+                    </div>
+                    <div id="creativeAddPanel" class="creative-editor-popup" hidden>
+                        <button id="creativeAddField" type="button" class="creative-editor-button">
+                            <i class="fas fa-font" aria-hidden="true"></i> إضافة حقل
+                        </button>
+                        <button id="creativeAddImage" type="button" class="creative-editor-button">
+                            <i class="fas fa-image" aria-hidden="true"></i> إضافة صورة
+                        </button>
+                    </div>
+                    <div id="creativeElementPanel" class="creative-editor-popup creative-editor-elements" hidden></div>
+                    <input id="creativeOverlayFile" type="file" accept="image/jpeg,image/png,image/webp"
+                        data-max-images="{{ \App\Services\Invitations\CreativeImageOverlay::MAX_IMAGES }}" hidden>
+                </div>
             </div>
             <div id="creativeCanvasScroll" class="creative-editor-scroll" dir="ltr">
                 <div id="creativeCanvasStage" class="creative-editor-stage" tabindex="0" aria-label="صورة التصميم">

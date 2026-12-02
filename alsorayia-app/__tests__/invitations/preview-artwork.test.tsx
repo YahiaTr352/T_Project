@@ -2,8 +2,8 @@ import { InvitationPreviewModal } from '@/components/invitations/composer/Invita
 import { DesignSection } from '@/components/invitations/composer/DesignSection';
 import { ImageViewerModal } from '@/components/ui/zoomable-image';
 import { Colors } from '@/constants/theme';
-import { api } from '@/lib/api/alsorayiaClient';
-import { resolveCreativeArtworkUrl } from '@/lib/api/invitations';
+import { api, apiUpload } from '@/lib/api/alsorayiaClient';
+import { previewInvitation, resolveCreativeArtworkUrl, sendInvitation } from '@/lib/api/invitations';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Modal } from 'react-native';
 
@@ -49,6 +49,47 @@ test('loads generated artwork from the active backend and falls back if loading 
   fireEvent(image(), 'error');
   expect(screen.queryByLabelText('صورة معاينة الدعوة')).toBeNull();
   expect(screen.getByText('تعذّر تحميل صورة المعاينة.')).toBeOnTheScreen();
+});
+
+test('sends saved layer references and new image files with the personal invitation draft', async () => {
+  const image = { uri: 'file:///logo.png', mimeType: 'image/png', fileName: 'logo.png' };
+  const personal = {
+    revision: 'r'.repeat(64), fields: [],
+    overlays: [
+      { image: { uri: 'http://localhost/storage/saved.png' }, source: 0, x: 10, y: 20, size: 30 },
+      { image, x: 40, y: 50, size: 60 },
+    ],
+  };
+  const request = jest.mocked(apiUpload);
+  request.mockResolvedValueOnce({ success: true, data: { preview: 'دعوة' } });
+  request.mockResolvedValueOnce({ success: true, data: { notification: { id: 1 } } });
+  const forms = new WeakMap<FormData, Map<string, unknown>>();
+  const append = jest.spyOn(FormData.prototype, 'append').mockImplementation(function (this: FormData, key, value) {
+    const entries = forms.get(this) ?? new Map();
+    entries.set(key, value);
+    forms.set(this, entries);
+  });
+  try {
+    const input = { creative_id: 3, personal_design: personal, template_key: 'wedding' };
+    await previewInvitation(input);
+    await sendInvitation({ ...input, channels: ['push'], recipient_type: 'persons', person_ids: [12] });
+    const calls = request.mock.calls.slice(-2);
+    expect(calls.map(([endpoint]) => endpoint)).toEqual(['/v1/invitations/preview', '/v1/invitations/send']);
+    for (const [endpoint, form] of calls) {
+      const entries = forms.get(form);
+      expect(entries?.get('personal_revision')).toBe(personal.revision);
+      expect(entries?.get('personal_fields')).toBe('[]');
+      expect(entries?.get('image_overlays[0][source]')).toBe('0');
+      expect(entries?.get('image_overlays[0][image]')).toBeUndefined();
+      expect(entries?.get('image_overlays[1][image]')).toMatchObject({ uri: image.uri });
+      if (endpoint.endsWith('/send')) {
+        expect(entries?.get('channels[0]')).toBe('push');
+        expect(entries?.get('person_ids[0]')).toBe('12');
+      }
+    }
+  } finally {
+    append.mockRestore();
+  }
 });
 
 test('requests generated artwork through the active testing tunnel', () => {

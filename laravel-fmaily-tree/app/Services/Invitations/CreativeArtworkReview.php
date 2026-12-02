@@ -16,6 +16,12 @@ use Illuminate\Validation\ValidationException;
 
 class CreativeArtworkReview
 {
+    public const PERSONAL_RULES = [
+        'creative_id' => 'required_with:personal_fields|nullable|integer',
+        'personal_fields' => 'required_with:personal_revision|nullable|string|json|max:30000',
+        'personal_revision' => 'required_with:personal_fields|nullable|string|regex:/^[a-f0-9]{64}$/',
+    ];
+
     public function __construct(
         private CreativeArtworkText $artwork,
         private InvitationCardRenderer $renderer,

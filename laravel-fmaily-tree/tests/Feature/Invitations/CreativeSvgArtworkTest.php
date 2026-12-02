@@ -362,6 +362,15 @@ class CreativeSvgArtworkTest extends TestCase
         $edit = "/dashboard/creative-templates/{$adminId}/edit";
         $this->get($edit)->assertOk()->assertSee('إضافة صورة')->assertSee('استبدال الصورة')
             ->assertSee('id="creativeOverlaySettings" class="creative-editor-overlay-settings" hidden', false)
+            ->assertSee('المتغيّرات والصور المضافة')
+            ->assertSeeInOrder([
+                '<div class="creative-editor-toolbar"', 'id="creativeZoom"', 'class="creative-editor-actions"',
+                'id="creativeAddToggle"', 'id="creativeElementToggle"', 'id="creativeCanvasScroll"', '<aside class="creative-editor-inspector"',
+            ], false)
+            ->assertSee('aria-controls="creativeAddPanel" aria-expanded="false"', false)
+            ->assertSee('id="creativeAddPanel" class="creative-editor-popup" hidden', false)
+            ->assertSee('aria-controls="creativeElementPanel" aria-expanded="false" disabled', false)
+            ->assertSee('id="creativeElementPanel" class="creative-editor-popup creative-editor-elements" hidden', false)
             ->assertDontSee('id="creativeImageList"', false)->assertDontSee('id="creativeFieldList"', false);
         $this->postJson($edit, [
             'name' => 'تصميم محدث', 'invitation_type' => 'greeting', 'revision' => $original->editRevision(),
@@ -476,6 +485,42 @@ class CreativeSvgArtworkTest extends TestCase
         $this->assertNull($template->fresh()->image_layers);
         Storage::disk('public')->assertMissing($published->image_layers['base']);
         Storage::disk('public')->assertMissing($published->image_layers['items'][0]['path']);
+    }
+
+    public function test_mobile_can_edit_saved_image_layers_of_a_template_without_changing_it(): void
+    {
+        $sender = $this->identity();
+        $recipient = $this->identity();
+        $this->identity($sender);
+        $id = $this->postJson('/api/v1/invitations/creatives', [
+            'image' => $this->png(), 'invitation_type' => 'greeting', 'publication_consent' => 1,
+            'image_overlays' => [['image' => $this->png(0x167890), 'x' => 0, 'y' => 50, 'size' => 50]],
+        ])->assertCreated()->json('data.template.id');
+        $template = CreativeTemplate::findOrFail($id);
+        $template->update(['status' => CreativeTemplate::STATUS_APPROVED]);
+        $initial = $template->fresh();
+        $editor = "/api/v1/invitations/creatives/{$id}/editor";
+        $this->getJson('/api/v1/invitations/creatives?member_fields=1')->assertOk()->assertJsonCount(0, 'data.templates');
+        $this->getJson('/api/v1/invitations/creatives?member_fields=1&layer_editor=1')
+            ->assertOk()->assertJsonPath('data.templates.0.layer_editor_available', true);
+        $seed = $this->getJson($editor)->assertOk()->assertJsonPath('data.images.0.source', 0)
+            ->assertJsonPath('data.images.0.position.x', 0)->json('data');
+        $this->assertSame('/storage/'.$initial->image_layers['base'], $seed['source']);
+        $layers = [['source' => 0, 'x' => 100, 'y' => 50, 'size' => 40]];
+        $preview = $this->postJson($editor, ['fields' => '[]', 'revision' => $seed['revision'], 'image_overlays' => $layers])
+            ->assertOk()->json('data.design');
+        $payload = [
+            'creative_id' => $id, 'template_key' => 'greeting', 'personal_fields' => '[]',
+            'personal_revision' => $seed['revision'], 'image_overlays' => $layers,
+        ];
+        $this->postJson('/api/v1/invitations/preview', $payload)->assertOk()
+            ->assertJsonPath('data.card_image_url', $preview);
+        $this->postJson('/api/v1/invitations/send', $payload + [
+            'channels' => ['push'], 'recipient_type' => 'persons', 'person_ids' => [$recipient->id],
+        ])->assertCreated();
+        $path = Notification::where('person_id', $sender->id)->sole()->media_path;
+        $this->assertSame($preview, 'data:image/png;base64,'.base64_encode(Storage::disk('public')->get($path)));
+        $this->assertSame($initial->getRawOriginal(), $template->fresh()->getRawOriginal());
     }
 
     public function test_draft_svg_can_be_replaced_and_edited_without_being_approved(): void

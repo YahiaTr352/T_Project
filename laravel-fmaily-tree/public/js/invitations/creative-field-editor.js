@@ -15,6 +15,10 @@
     const imageTemplate = byId('creativeImageOverlayTemplate');
     const overlayFile = byId('creativeOverlayFile');
     const overlaySettings = byId('creativeOverlaySettings');
+    const elementToggle = byId('creativeElementToggle');
+    const elementPanel = byId('creativeElementPanel');
+    const addToggle = byId('creativeAddToggle');
+    const addPanel = byId('creativeAddPanel');
     const addImage = byId('creativeAddImage');
     const replaceImage = byId('creativeReplaceImage');
     const removeImage = byId('creativeRemoveImage');
@@ -77,11 +81,18 @@
         editorToggle.disabled = !editorReady || submitting;
         add.disabled = !fileReady || fields.length >= 12 || submitting;
         addImage.disabled = !editorReady || submitting || loadingOverlay || Boolean(overlayDrag) || imageOverlays.length >= maxImages;
+        addToggle.disabled = add.disabled && addImage.disabled;
         removeImage.disabled = replaceImage.disabled = !selectedImage || submitting || loadingOverlay || Boolean(overlayDrag);
         send.disabled = submitting || loadingOverlay || Boolean(overlayDrag) || (editingDesign && !fileReady);
         settings.disabled = submitting;
+        syncElementToggle();
         for (const tool of tools) tool.disabled = !active || submitting;
         stage.toggleAttribute('inert', submitting);
+    }
+
+    function syncElementToggle() {
+        elementToggle.disabled = submitting || !(active || selectedImage);
+        if (elementToggle.disabled && !elementPanel.hidden) setElementPanelOpen(false);
     }
 
     function clearStatus() {
@@ -103,8 +114,82 @@
         editorToggle.setAttribute('aria-expanded', String(open));
         byId('creativeEditorToggleLabel').textContent = open ? 'إخفاء محرّر المتغيّرات' : 'فتح محرّر المتغيّرات';
         if (open) fit();
-        else if (activeTool === 'text') showTool(null);
+        else {
+            setElementPanelOpen(false);
+            setAddPanelOpen(false);
+            if (activeTool === 'text') showTool(null);
+        }
     }
+
+    function setElementPanelOpen(open) {
+        if (open) setAddPanelOpen(false);
+        elementPanel.hidden = !open;
+        elementToggle.setAttribute('aria-expanded', String(open));
+        if (open) renderElementPanel();
+        else elementPanel.replaceChildren();
+    }
+
+    function setAddPanelOpen(open) {
+        if (open) setElementPanelOpen(false);
+        addPanel.hidden = !open;
+        addToggle.setAttribute('aria-expanded', String(open));
+    }
+
+    function finishAddAction() {
+        setAddPanelOpen(false);
+        const next = addToggle.disabled ? elementToggle : addToggle;
+        next.focus({ preventScroll: true });
+    }
+
+    function renderElementPanel() {
+        if (elementPanel.hidden) return;
+        const entries = document.createDocumentFragment();
+        function appendEntry(label, view, isImage, selected, choose) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'creative-editor-button';
+            button.dir = 'auto';
+            button.setAttribute('aria-pressed', String(selected));
+            button.toggleAttribute('data-image-element', isImage);
+            const icon = document.createElement('i');
+            icon.className = isImage ? 'fas fa-image' : 'fas fa-font';
+            icon.setAttribute('aria-hidden', 'true');
+            button.append(icon, label);
+            button.addEventListener('click', () => {
+                setElementPanelOpen(false);
+                showTool(null);
+                choose();
+                view.target.focus({ preventScroll: true });
+                view.region.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+            });
+            entries.append(button);
+        }
+        for (const field of fields) {
+            appendEntry(field.label || 'حقل ' + field.id, fieldViews.get(field.id), false, field === active, () => select(field));
+        }
+        for (const overlay of imageOverlays) {
+            appendEntry(overlay.label, overlay, true, overlay === selectedImage, () => selectImageOverlay(overlay));
+        }
+        if (!fields.length && !imageOverlays.length) {
+            const empty = document.createElement('p');
+            empty.className = 'creative-editor-hint';
+            empty.textContent = 'ما في حقول أو صور مضافة.';
+            entries.append(empty);
+        }
+        elementPanel.replaceChildren(entries);
+    }
+
+    elementToggle.addEventListener('click', () => setElementPanelOpen(elementPanel.hidden));
+    addToggle.addEventListener('click', () => setAddPanelOpen(addPanel.hidden));
+    editor.querySelector('.creative-editor-actions').addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        if (!addPanel.hidden) finishAddAction();
+        else if (!elementPanel.hidden) {
+            setElementPanelOpen(false);
+            elementToggle.focus();
+        } else return;
+        event.stopPropagation();
+    });
 
     function applyPosition(element, field) {
         Object.assign(element.style, {
@@ -207,12 +292,14 @@
             updateSelection(field);
         }
         overlays.replaceChildren(regions);
+        renderElementPanel();
     }
 
     function syncSettings() {
         settings.hidden = !active || activeTool === 'text';
-        toolbar.hidden = settings.hidden;
+        toolbar.hidden = activeTool === 'text';
         byId('creativeFieldsEmpty').hidden = Boolean(active || selectedImage);
+        syncElementToggle();
         for (const tool of tools) tool.disabled = !active || submitting;
         if (!active) {
             textTool.removeAttribute('aria-controls');
@@ -241,7 +328,7 @@
         sizeBaseline = tool === 'size' && active ? { ...active } : null;
         for (const button of tools) button.setAttribute('aria-pressed', String(button.dataset.creativeTool === tool));
         const editing = tool === 'text' && Boolean(active);
-        toolbar.hidden = !active || editing;
+        toolbar.hidden = editing;
         settings.hidden = !active || editing;
         for (const panel of panels) {
             panel.hidden = panel.dataset.creativePanel !== tool;
@@ -266,6 +353,7 @@
         syncSettings();
         updateSelection(previous);
         updateSelection(active);
+        renderElementPanel();
     }
 
     function point(event, box) {
@@ -389,6 +477,7 @@
     }
 
     function clearImageOverlays() {
+        setElementPanelOpen(false);
         overlayVersion++;
         loadingOverlay = false;
         for (const overlay of imageOverlays) if (overlay.file) URL.revokeObjectURL(overlay.url);
@@ -417,6 +506,7 @@
             image.target.setAttribute('aria-pressed', String(image === overlay));
         }
         buttons();
+        renderElementPanel();
     }
 
     function positionImageOverlay(overlay) {
@@ -606,7 +696,10 @@
         replacingImage = overlay;
         overlayFile.click();
     }
-    addImage.addEventListener('click', () => chooseImageOverlay());
+    addImage.addEventListener('click', () => {
+        finishAddAction();
+        chooseImageOverlay();
+    });
     replaceImage.addEventListener('click', () => {
         if (selectedImage) chooseImageOverlay(selectedImage);
     });
@@ -618,7 +711,7 @@
         imageOverlays.splice(index, 1);
         imagesChanged = true;
         selectImageOverlay(null);
-        addImage.focus();
+        addToggle.focus();
         clearStatus();
     });
     function updateOverlayDrag(event) {
@@ -637,7 +730,7 @@
         const picture = region.querySelector('img');
         const target = region.querySelector('.creative-editor-region-target');
         const overlay = {
-            file, url, region, picture, target, source: saved?.source,
+            file, url, region, picture, target, label, source: saved?.source,
             position: saved ? { ...saved.position } : { x: offset, y: offset, size: 30 },
         };
         picture.src = url;
@@ -682,7 +775,7 @@
         if (!saved) {
             imagesChanged = true;
             selectImageOverlay(overlay);
-        }
+        } else renderElementPanel();
     }
     overlayFile.addEventListener('change', async () => {
         const file = overlayFile.files[0];
@@ -751,7 +844,10 @@
         if (!editorReady) return;
         setEditorOpen(editor.hidden);
     });
-    add.addEventListener('click', createField);
+    add.addEventListener('click', () => {
+        createField();
+        finishAddAction();
+    });
     zoom.addEventListener('input', fit);
     if ('ResizeObserver' in window) new ResizeObserver(fit).observe(scroll);
     else window.addEventListener('resize', fit);
@@ -773,6 +869,7 @@
         if (input === colorInput) syncColorSwatches();
         clearStatus();
         updateFieldView(active);
+        if (key === 'label') renderElementPanel();
     });
     sizeRange.addEventListener('input', () => {
         if (!active || submitting) return;

@@ -14,11 +14,15 @@ export function useArtworkCanvasViewport(dimensions: { width: number; height: nu
   const scrollEnabled = fixedHeight !== undefined && height > availableHeight;
   const releaseScale = useCallback(() => setFixedHeight(undefined), []);
 
+  const revealPosition = useCallback((centerPercent: number, animated: boolean) => {
+    if (!scrollEnabled) return;
+    const y = Math.max(0, Math.min(height - availableHeight, centerPercent * height / 100 - availableHeight / 2));
+    scrollRef.current?.scrollTo({ y, animated });
+  }, [scrollEnabled, height, availableHeight]);
+
   useEffect(() => {
-    if (editingFieldCenter === undefined || !scrollEnabled) return;
-    const y = Math.max(0, Math.min(height - availableHeight, editingFieldCenter * height / 100 - availableHeight / 2));
-    scrollRef.current?.scrollTo({ y, animated: false });
-  }, [editingFieldCenter, scrollEnabled, height, availableHeight]);
+    if (editingFieldCenter !== undefined) revealPosition(editingFieldCenter, false);
+  }, [editingFieldCenter, revealPosition]);
 
   const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
     const { width, height } = nativeEvent.layout;
@@ -26,7 +30,7 @@ export function useArtworkCanvasViewport(dimensions: { width: number; height: nu
   };
 
   return {
-    width, height, scrollRef, scrollEnabled, onLayout,
+    width, height, scrollRef, scrollEnabled, onLayout, revealPosition,
     holdScale: () => setFixedHeight((previous) => previous ?? height),
     releaseScale,
   };

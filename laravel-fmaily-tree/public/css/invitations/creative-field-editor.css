@@ -27,10 +27,9 @@
 .creative-editor-intro .creative-editor-hint { color: #49675a; font-size: .81rem; }
 .creative-editor-intro > .creative-editor-button { margin-inline-start: auto; }
 .creative-field-editor { border: 1px solid #d2e5db; border-radius: 1.25rem; overflow: clip; background: var(--creative-editor-background); }
-.creative-editor-heading, .creative-editor-toolbar, .creative-editor-footer {
+.creative-editor-toolbar, .creative-editor-footer {
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem 1rem;
 }
-.creative-editor-heading { padding: 1rem 1.15rem; background: #edf8f2; border-bottom: 1px solid #d2e5db; }
 .creative-editor-inspector h4 { margin: 0; color: #183a31; font-size: 1.12rem; font-weight: 800; }
 .creative-editor-hint { margin: .25rem 0 0; color: #49675a; font-size: .85rem; }
 .creative-editor-button {
@@ -99,6 +98,18 @@
 .creative-editor-image-overlay[data-selected] .creative-editor-region-target { z-index: 2; }
 .creative-editor-region[data-selected]:not([data-editing]) .creative-editor-handle { display: block; }
 .creative-editor-inspector { min-width: 0; padding: 1rem; border-inline-start: 1px solid #d2e5db; background: white; }
+.creative-editor-actions { position: relative; z-index: 3; min-width: 0; max-width: 100%; margin-inline-start: auto; }
+.creative-editor-action-buttons, .creative-editor-popup { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.creative-editor-popup {
+    position: absolute; inset-inline-end: 0; top: calc(100% + .4rem); width: max-content; max-width: 100%;
+    max-height: min(10rem, 30vh); overflow: auto; padding: .55rem;
+    border: 1px solid #b4d1c3; border-radius: .75rem; background: white; box-shadow: 0 6px 18px #183a3126;
+}
+.creative-editor-actions .creative-editor-button { padding: .35rem .7rem; font-size: .85rem; }
+.creative-editor-actions button[aria-expanded="true"], .creative-editor-elements button[aria-pressed="true"] { color: #185644; background: #e1f5ea; border-color: #12624c; }
+.creative-editor-elements button { justify-content: flex-start; text-align: start; overflow-wrap: anywhere; }
+.creative-editor-elements button[data-image-element] { color: #175b9d; border-color: #8db9e4; }
+.creative-editor-elements button[data-image-element][aria-pressed="true"] { background: #e5f1fd; border-color: #175b9d; }
 .creative-editor-tools { display: flex; gap: .25rem; overflow-x: auto; padding: .25rem 0; scrollbar-width: thin; }
 .creative-editor-tools[hidden] { display: none; }
 .creative-editor-tools button {

@@ -27,17 +27,58 @@ class CreativeTemplateApiController extends Controller
             'design_mode' => ['sometimes', Rule::in(array_diff(array_keys(CreativeTemplate::MODES), CreativeTemplate::WEB_MODES))],
             'editable_only' => 'sometimes|boolean',
             'member_fields' => 'sometimes|boolean',
+            'layer_editor' => 'sometimes|boolean',
         ]);
-        $list = CreativeTemplate::visibleInPicker()->availableInApp($validated['member_fields'] ?? false)
+        $list = CreativeTemplate::visibleInPicker()->availableInApp($validated['member_fields'] ?? false, $validated['layer_editor'] ?? false)
             ->when($validated['editable_only'] ?? false, fn ($query) => $query->forEditablePicker())
             ->when(isset($validated['invitation_type']), fn ($query) => $query->where('invitation_type', $validated['invitation_type']))
             ->when(isset($validated['design_mode']), fn ($query) => $query->forDesignMode($validated['design_mode']))
             ->latest()
             ->get()
-            ->map(fn (CreativeTemplate $t) => ['preview_image_url' => $this->creatives->previewImageUrl($t)] + $t->toPickerArray())
+            ->map(fn (CreativeTemplate $t) => [
+                'preview_image_url' => $this->creatives->previewImageUrl($t),
+                'layer_editor_available' => $t->canUsePersonalEditor(),
+            ] + $t->toPickerArray())
             ->values();
 
         return $this->ok('قوالب مساحة الإبداع.', ['templates' => $list]);
+    }
+
+    private function editorTemplate(int $id): CreativeTemplate
+    {
+        $template = CreativeTemplate::visibleInPicker()->forEditablePicker()->availableInApp(true, true)->findOrFail($id);
+        abort_unless($template->canUsePersonalEditor(), 404);
+
+        return $template;
+    }
+
+    public function editor(int $id): JsonResponse
+    {
+        $template = $this->editorTemplate($id);
+
+        return $this->ok('محرّر القالب.', [
+            'revision' => $template->editRevision(),
+            'source' => '/storage/'.$template->editorImagePath(),
+        ] + $template->personalEditorContent());
+    }
+
+    public function previewEditor(Request $request, int $id, CreativeArtworkReview $review): JsonResponse
+    {
+        $template = $this->editorTemplate($id);
+        $validated = $request->validate([
+            'fields' => 'required|string|json|max:30000',
+            'revision' => 'required|string|regex:/^[a-f0-9]{64}$/',
+        ] + CreativeImageOverlay::editorRules());
+
+        try {
+            return $this->ok('معاينة التصميم.', [
+                'design' => $review->renderPersonal(
+                    $template, $validated['fields'], $validated['revision'], CreativeImageOverlay::layers($validated) ?? [],
+                ),
+            ]);
+        } catch (InvitationException $e) {
+            return $this->fail($e);
+        }
     }
 
     public function mine(Request $request): JsonResponse

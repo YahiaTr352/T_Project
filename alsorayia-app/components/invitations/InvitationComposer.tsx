@@ -18,6 +18,7 @@ import {
 import { PersonAvatar } from '@/components/invitations/PersonAvatar';
 import { RecipientPickerModal } from '@/components/invitations/RecipientPickerModal';
 import { PreparedArtworkEditor } from '@/components/invitations/composer/PreparedArtworkEditor';
+import { CreativeUploadEditor, type EditorOverlay, type PreparedCreativeUpload } from '@/components/invitations/composer/CreativeUploadEditor';
 import { ThemedText } from '@/components/themed-text';
 import { CustomAlert } from '@/components/ui/AlertModal';
 import { DatePickerField } from '@/components/ui/DatePickerField';
@@ -25,9 +26,12 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import {
   type CreativeTemplate,
   type CreativeTextStyle,
+  type CreativeUploadField,
+  type PersonalCreativeDraft,
   extractInvitationError,
   extractTemplateVarKeys,
   fetchCreatives,
+  fetchCreativeEditor,
   type InvitationChannel,
   type InvitationPersonBrief,
   type InvitationRecipientType,
@@ -37,6 +41,8 @@ import {
   isUnderageBlocked,
   previewCreativeArtwork,
   previewInvitation,
+  previewPersonalCreative,
+  resolveCreativeArtworkUrl,
   type SendInvitationInput,
   sendInvitation,
   sendInvitationWithMedia,
@@ -47,7 +53,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
@@ -119,6 +125,12 @@ export function InvitationComposer({
   const [artworkRevision, setArtworkRevision] = useState<string>();
   const [artworkStyles, setArtworkStyles] = useState<Record<string, CreativeTextStyle>>();
   const [preparedEditorOpen, setPreparedEditorOpen] = useState(false);
+  const [layerEditor, setLayerEditor] = useState<{
+    id: number; revision: string; imageUri: string; initial: ComponentProps<typeof CreativeUploadEditor>['initial'];
+  }>();
+  const [loadingEditor, setLoadingEditor] = useState(false);
+  const [personalArtwork, setPersonalArtwork] = useState<(PersonalCreativeDraft & { prepared: PreparedCreativeUpload })>();
+  const editorRequest = useRef(0);
   const [appliedArtworkImage, setAppliedArtworkImage] = useState<string>();
   const [tempCreativeId, setTempCreativeId] = useState<number | null>(null);
 
@@ -156,7 +168,11 @@ export function InvitationComposer({
   }, []);
 
   const resetArtwork = useCallback(() => {
+    editorRequest.current++;
     setPreparedEditorOpen(false);
+    setLayerEditor(undefined);
+    setLoadingEditor(false);
+    setPersonalArtwork(undefined);
     setAppliedArtworkImage(undefined);
     setArtworkRevision(undefined);
     setArtworkStyles(undefined);
@@ -219,6 +235,55 @@ export function InvitationComposer({
 
     return response.data.artwork_image;
   }, [artworkRevision, selectedCreativeId, templateKey]);
+
+  const openArtworkEditor = async () => {
+    if (!selectedCreative?.layer_editor_available) {
+      if (preparedCreative) setPreparedEditorOpen(true);
+      return;
+    }
+    const id = selectedCreative.id;
+    const requestId = ++editorRequest.current;
+    setLoadingEditor(true);
+    try {
+      const result = await fetchCreativeEditor(id);
+      if (requestId !== editorRequest.current) return;
+      if (!result.success || !result.data) {
+        CustomAlert.alert('تعديل القالب', extractInvitationError(result));
+        return;
+      }
+      const { revision, source, fields, images, legacyText } = result.data;
+      const saved = personalArtwork?.revision === revision ? personalArtwork.prepared : undefined;
+      if (personalArtwork && !saved) {
+        setPersonalArtwork(undefined);
+        setAppliedArtworkImage(undefined);
+      }
+      setLayerEditor({
+        id, revision, imageUri: resolveCreativeArtworkUrl(source),
+        initial: saved ?? {
+          fields: Object.entries(fields).map(([key, { wrap: _wrap, ...field }]) => ({
+            ...field, id: Number(key.replace('creative_text_', '')),
+            text: legacyText ? field.text.replace(/\{([a-z_]+)\}/g, (placeholder, name) =>
+              templateVars[name] || placeholder).slice(0, 255) : field.text,
+          })),
+          overlays: images.map(({ source, url, position }, index) => ({
+            id: index + 1, source, image: { uri: resolveCreativeArtworkUrl(url) }, ...position,
+          })),
+        },
+      });
+    } catch {
+      if (requestId === editorRequest.current) CustomAlert.alert('تعديل القالب', 'تعذّر فتح محرّر القالب.');
+    } finally {
+      if (requestId === editorRequest.current) setLoadingEditor(false);
+    }
+  };
+
+  const renderPersonalPreview = async (fields: CreativeUploadField[], overlays?: EditorOverlay[]) => {
+    if (!layerEditor) throw new Error('أعد فتح القالب قبل تطبيق التعديلات.');
+    const { id, revision } = layerEditor;
+    const result = await previewPersonalCreative(id, { revision, fields, overlays });
+    if (!result.success || !result.data?.design) throw new Error(extractInvitationError(result));
+    return { design: result.data.design, proof: revision };
+  };
 
   const loadCreatives = useCallback(async () => {
     setCreativeLoading(true);
@@ -362,8 +427,9 @@ export function InvitationComposer({
         template_vars: templateVars,
         title: title.trim() || undefined,
         creative_id: selectedCreativeId ?? undefined,
-        creative_edit_source: artworkRevision,
+        creative_edit_source: personalArtwork ? undefined : artworkRevision,
         creative_text_styles: artworkStyles,
+        ...(personalArtwork ? { personal_design: personalArtwork } : {}),
         ...invitationTypography,
       });
       if (requestId !== previewRequestRef.current) return;
@@ -393,8 +459,9 @@ export function InvitationComposer({
       template_vars: templateVars,
       title: title.trim() || undefined,
       creative_id: selectedCreativeId ?? undefined,
-      creative_edit_source: artworkRevision,
+      creative_edit_source: personalArtwork ? undefined : artworkRevision,
       creative_text_styles: artworkStyles,
+      ...(personalArtwork ? { personal_design: personalArtwork } : {}),
       ...invitationTypography,
     });
     if (requestId !== previewRequestRef.current) return;
@@ -490,8 +557,9 @@ export function InvitationComposer({
       external_country_code: recipientType === 'external' ? selectedCountry.dialCode : undefined,
       title: title.trim() || null,
       creative_id: selectedCreativeId,
-      creative_edit_source: artworkRevision,
+      creative_edit_source: personalArtwork ? undefined : artworkRevision,
       creative_text_styles: artworkStyles,
+      ...(personalArtwork ? { personal_design: personalArtwork } : {}),
       ...invitationTypography,
       body,
       template_key: templateKey,
@@ -790,9 +858,10 @@ export function InvitationComposer({
           body={body}
           fontFamily={invitationTextFont}
           selectedCreative={selectedCreative}
-          artworkEdited={Boolean(preparedCreative && appliedArtworkImage)}
+          artworkEdited={Boolean(appliedArtworkImage)}
           artworkPreviewImage={appliedArtworkImage ?? preparedImage ?? undefined}
-          onEditArtwork={preparedCreative ? () => setPreparedEditorOpen(true) : undefined}
+          onEditArtwork={!loadingEditor && (selectedCreative?.layer_editor_available || preparedCreative)
+            ? () => void openArtworkEditor() : undefined}
           attachedImage={attachedImage}
           onOpenCreative={() => void openCreativeModal()}
           onClearCreative={() => void clearCreativeSelection()}
@@ -1118,6 +1187,26 @@ export function InvitationComposer({
         onSelect={setTempCreativeId}
         onConfirm={() => void confirmCreativeSelection()}
       />
+
+      {layerEditor ? (
+        <CreativeUploadEditor
+          imageUri={layerEditor.imageUri}
+          initial={layerEditor.initial}
+          personal
+          colors={colors}
+          renderPreview={renderPersonalPreview}
+          onClose={() => setLayerEditor(undefined)}
+          onApply={(prepared) => {
+            if (!prepared) return;
+            setPersonalArtwork({
+              revision: layerEditor.revision, fields: prepared.fields, overlays: prepared.overlays, prepared,
+            });
+            setArtworkStyles(undefined);
+            setAppliedArtworkImage(prepared.design);
+            setLayerEditor(undefined);
+          }}
+        />
+      ) : null}
 
       {preparedEditorOpen && preparedImage && preparedCreative?.editable_text_fields ? (
         <PreparedArtworkEditor

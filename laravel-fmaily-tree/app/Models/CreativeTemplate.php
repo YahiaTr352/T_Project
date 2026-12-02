@@ -123,12 +123,15 @@ class CreativeTemplate extends Model
         return $query->whereNotNull('invitation_type');
     }
 
-    public function scopeAvailableInApp(Builder $query, bool $memberFields = false): Builder
+    public function scopeAvailableInApp(Builder $query, bool $memberFields = false, bool $layerEditor = false): Builder
     {
-        return $query->where(function (Builder $query) use ($memberFields) {
+        return $query->where(function (Builder $query) use ($memberFields, $layerEditor) {
             $query->whereNull('design_mode')->orWhereNotIn('design_mode', self::WEB_MODES);
             if ($memberFields) {
                 $query->orWhere(fn (Builder $prepared) => $prepared->where('design_mode', self::MODE_WEB_ARTWORK)->whereNotNull('editable_text'));
+            }
+            if ($layerEditor) {
+                $query->orWhere(fn (Builder $prepared) => $prepared->where('design_mode', self::MODE_WEB_ARTWORK)->whereNotNull('image_layers'));
             }
         });
     }
@@ -235,6 +238,14 @@ class CreativeTemplate extends Model
         return $this->image_layers['base'] ?? $this->image_path;
     }
 
+    public function canUsePersonalEditor(): bool
+    {
+        $path = $this->editorImagePath();
+
+        return $this->invitation_type !== null && $this->designMode() !== self::MODE_SVG
+            && $path && ! filter_var($path, FILTER_VALIDATE_URL);
+    }
+
     public function editorImageLayers(): array
     {
         $images = [];
@@ -263,6 +274,26 @@ class CreativeTemplate extends Model
         return $this->designMode() === self::MODE_ARTWORK
             ? array_map(fn (array $field) => $field + ['replacePrinted' => true], $fields)
             : $fields;
+    }
+
+    public function personalEditorContent(): array
+    {
+        $fields = $this->editorTextFields();
+        $legacyText = false;
+        if (! $fields && $this->design_mode === self::MODE_OVERLAY && $this->invitation_type) {
+            $definition = CreativeTextLayout::editableFields($this->invitation_type)[0] ?? null;
+            if ($definition && mb_strlen($definition['sample']) <= 255) {
+                $layout = CreativeTextLayout::messageLayout($this->invitation_type, $this->text_layout)['message'];
+                unset($layout['inline'], $layout['italic'], $layout['underline']);
+                $fields['creative_text_1'] = $layout + [
+                    'label' => $definition['label'], 'text' => $definition['sample'],
+                    'fontFamily' => 'amiri', 'color' => '#ffffff', 'alignment' => 'center', 'bold' => true,
+                ];
+                $legacyText = true;
+            }
+        }
+
+        return ['fields' => $fields, 'legacyText' => $legacyText, 'images' => $this->editorImageLayers()];
     }
 
     public function awaitsPublicationConsent(): bool

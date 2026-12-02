@@ -8,6 +8,8 @@ use App\Http\Requests\Invitations\InvitationResponseRequest;
 use App\Models\Notification;
 use App\Models\InvitationBackground;
 use App\Models\CreativeTemplate;
+use App\Services\Invitations\CreativeArtworkReview;
+use App\Services\Invitations\CreativeImageOverlay;
 use App\Models\NotificationGroup;
 use App\Models\Person;
 use App\Services\Invitations\InvitationDispatchService;
@@ -166,7 +168,7 @@ class InvitationApiController extends Controller
 
     public function preview(Request $request): JsonResponse
     {
-        $validated = $request->validate([
+        $validated = $request->validate(CreativeArtworkReview::PERSONAL_RULES + [
             'body' => 'nullable|string',
             'template_key' => 'nullable|string',
             'template_vars' => 'nullable|array',
@@ -180,7 +182,7 @@ class InvitationApiController extends Controller
             'creative_id' => 'nullable|integer',
             'font_family' => 'nullable|string|in:amiri,tajawal',
             'font_weight' => 'nullable|string|in:regular,bold',
-        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES);
+        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES + CreativeImageOverlay::editorRules());
 
         try {
             $background = $this->previewBackground($validated);
@@ -196,6 +198,15 @@ class InvitationApiController extends Controller
                 ! empty($validated['person_id']) ? (int) $validated['person_id'] : null,
                 $validated['external_name'] ?? null,
             );
+            if ($creative && isset($validated['personal_fields'])) {
+                return $this->ok('معاينة الرسالة.', [
+                    'preview' => $preview,
+                    'creative' => $creative->toPickerArray(),
+                    'card_image_url' => app(CreativeArtworkReview::class)->renderPersonal(
+                        $creative, $validated['personal_fields'], $validated['personal_revision'], CreativeImageOverlay::layers($validated) ?? [],
+                    ),
+                ]);
+            }
             $typedCreative = $creative && ($creative->invitation_type !== null || $creative->designMode() === CreativeTemplate::MODE_READY);
             $card = $typedCreative ? $this->dispatcher->creativeCard($creative, $this->person($request), $validated) : null;
         } catch (InvitationException $e) {
@@ -280,7 +291,7 @@ class InvitationApiController extends Controller
 
     public function send(Request $request): JsonResponse
     {
-        $validated = $request->validate([
+        $validated = $request->validate(CreativeArtworkReview::PERSONAL_RULES + [
             'channels' => 'required|array|min:1',
             'channels.*' => 'in:whatsapp,push',
             'recipient_type' => 'required|in:persons,group,external',
@@ -306,7 +317,7 @@ class InvitationApiController extends Controller
             'font_family' => 'nullable|string|in:amiri,tajawal',
             'font_weight' => 'nullable|string|in:regular,bold',
             'media' => 'nullable|file|max:16384',
-        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES);
+        ] + ['creative_edit_source' => 'nullable|string|regex:/^[0-9a-f]{64}$/'] + InvitationDispatchService::CREATIVE_TEXT_STYLE_RULES + CreativeImageOverlay::editorRules());
 
         try {
             $result = $this->dispatcher->send($this->person($request), [
@@ -328,6 +339,9 @@ class InvitationApiController extends Controller
                 'creative_id' => $validated['creative_id'] ?? null,
                 'creative_edit_source' => $validated['creative_edit_source'] ?? null,
                 'creative_text_styles' => $validated['creative_text_styles'] ?? [],
+                'personal_fields' => $validated['personal_fields'] ?? null,
+                'personal_revision' => $validated['personal_revision'] ?? null,
+                'image_overlays' => CreativeImageOverlay::layers($validated),
                 'font_family' => $validated['font_family'] ?? null,
                 'font_weight' => $validated['font_weight'] ?? null,
                 'media' => $request->file('media'),

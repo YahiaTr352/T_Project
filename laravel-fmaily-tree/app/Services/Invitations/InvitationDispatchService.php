@@ -196,7 +196,9 @@ class InvitationDispatchService
             isset($payload['creative_id']) ? (int) $payload['creative_id'] : null,
             $payload['template_key'] ?? null,
         );
-        if (! $allowWeb && in_array($creative?->designMode(), CreativeTemplate::WEB_MODES, true) && ! $creative->hasPreparedArtwork()) {
+        if (! $allowWeb && in_array($creative?->designMode(), CreativeTemplate::WEB_MODES, true)
+            && ! $creative->hasPreparedArtwork()
+            && ! ($creative->designMode() === CreativeTemplate::MODE_WEB_ARTWORK && $creative->image_layers)) {
             throw new InvitationException('هذا القالب متاح من الموقع.', 'CREATIVE_NOT_AVAILABLE');
         }
         $revision = $creative?->artworkRevision();

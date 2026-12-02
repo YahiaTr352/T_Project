@@ -167,6 +167,7 @@ export interface PreviewInvitationInput {
   creative_id?: number;
   creative_edit_source?: string;
   creative_text_styles?: Record<string, CreativeTextStyle>;
+  personal_design?: PersonalCreativeDraft;
   body?: string;
   template_key?: string;
   template_vars?: Record<string, string>;
@@ -206,6 +207,7 @@ export interface CreativeTemplate {
   preview_image_url?: string | null;
   editable_image_url?: string | null;
   artwork_revision?: string | null;
+  layer_editor_available?: boolean;
 }
 
 export interface MyCreativeTemplate extends CreativeTemplate {
@@ -257,6 +259,7 @@ export interface SendInvitationInput {
   creative_id?: number | null;
   creative_edit_source?: string;
   creative_text_styles?: Record<string, CreativeTextStyle>;
+  personal_design?: PersonalCreativeDraft;
   body?: string;
   template_key?: string | null;
   template_vars?: Record<string, string>;
@@ -515,18 +518,18 @@ export async function previewCreativeArtwork(
 export async function previewInvitation(
   input: PreviewInvitationInput
 ): Promise<InvitationsApiResponse<{ preview: string; background?: InvitationBackground | null; creative?: CreativeTemplate | null; card_image_url?: string | null }>> {
-  return request('تعذّرت معاينة الرسالة.', () =>
-    api.post('/v1/invitations/preview', input, { timeout: 30000, ...skipHandler } as any)
-  );
+  return request('تعذّرت معاينة الرسالة.', () => input.personal_design
+    ? apiUpload('/v1/invitations/preview', personalInvitationForm(input, input.personal_design), 30000)
+    : api.post('/v1/invitations/preview', input, { timeout: 30000, ...skipHandler } as any));
 }
 
 export async function sendInvitation(
   input: SendInvitationInput
 ): Promise<InvitationsApiResponse<{ notification: InvitationSendResult }>> {
   // مهم: المهلة 60ث لأن السيرفر يولّد البطاقة ومهام الواتساب، ومنع إعادة المحاولة التلقائية حتى لا تتكرر الدعوة
-  return request('تعذّر إرسال الدعوة.', () =>
-    api.post('/v1/invitations/send', input, { timeout: 60000, skipRetry: true, ...skipHandler } as any)
-  );
+  return request('تعذّر إرسال الدعوة.', () => input.personal_design
+    ? apiUpload('/v1/invitations/send', personalInvitationForm(input, input.personal_design), 90000)
+    : api.post('/v1/invitations/send', input, { timeout: 60000, skipRetry: true, ...skipHandler } as any));
 }
 
 export async function fetchInvitationLogs(
@@ -595,7 +598,7 @@ export async function fetchCreatives(): Promise<
   InvitationsApiResponse<{ templates: CreativeTemplate[] }>
 > {
   return request('تعذر جلب القوالب.', () =>
-    api.get('/v1/invitations/creatives', { ...skipHandler, params: { editable_only: 1, member_fields: 1 } } as any)
+    api.get('/v1/invitations/creatives', { ...skipHandler, params: { editable_only: 1, member_fields: 1, layer_editor: 1 } } as any)
   );
 }
 
@@ -609,7 +612,15 @@ export async function fetchMyCreatives(): Promise<
 
 type CreativeUploadImage = { uri: string; mimeType?: string | null; fileName?: string | null; file?: File };
 
-export type CreativeUploadOverlay = { image: CreativeUploadImage; x: number; y: number; size: number };
+export type CreativeUploadOverlay = { image: CreativeUploadImage; source?: number; x: number; y: number; size: number };
+export type PersonalCreativeDraft = { revision: string; fields: CreativeUploadField[]; overlays?: CreativeUploadOverlay[] };
+export type CreativeEditorSeed = {
+  revision: string;
+  source: string;
+  fields: Record<string, Omit<CreativeUploadField, 'id'> & { wrap?: boolean }>;
+  legacyText?: boolean;
+  images: { source: number; url: string; position: Pick<CreativeUploadOverlay, 'x' | 'y' | 'size'> }[];
+};
 
 function appendCreativeImage(form: FormData, key: string, image: CreativeUploadImage) {
   const mimeType = image.mimeType || 'image/jpeg';
@@ -620,17 +631,53 @@ function appendCreativeImage(form: FormData, key: string, image: CreativeUploadI
   } as unknown as Blob));
 }
 
-function creativeUploadForm(artwork: CreativeUploadImage, overlays?: CreativeUploadOverlay[]) {
-  const form = new FormData();
-  appendCreativeImage(form, 'image', artwork);
+function appendCreativeOverlays(form: FormData, overlays?: CreativeUploadOverlay[]) {
   overlays?.forEach((overlay, index) => {
     const prefix = `image_overlays[${index}]`;
-    appendCreativeImage(form, `${prefix}[image]`, overlay.image);
+    if (overlay.source === undefined) appendCreativeImage(form, `${prefix}[image]`, overlay.image);
+    else form.append(`${prefix}[source]`, String(overlay.source));
     form.append(`${prefix}[x]`, String(overlay.x));
     form.append(`${prefix}[y]`, String(overlay.y));
     form.append(`${prefix}[size]`, String(overlay.size));
   });
+}
+
+function creativeUploadForm(artwork: CreativeUploadImage, overlays?: CreativeUploadOverlay[]) {
+  const form = new FormData();
+  appendCreativeImage(form, 'image', artwork);
+  appendCreativeOverlays(form, overlays);
   return form;
+}
+
+function personalInvitationForm(input: PreviewInvitationInput | SendInvitationInput, draft: PersonalCreativeDraft) {
+  const form = new FormData();
+  function append(key: string, value: unknown) {
+    if (value == null) return;
+    if (typeof value === 'object') {
+      Object.entries(value).forEach(([child, entry]) => append(`${key}[${child}]`, entry));
+    } else {
+      form.append(key, String(typeof value === 'boolean' ? Number(value) : value));
+    }
+  }
+  Object.entries(input).forEach(([key, value]) => {
+    if (key !== 'personal_design') append(key, value);
+  });
+  form.append('personal_fields', JSON.stringify(draft.fields));
+  form.append('personal_revision', draft.revision);
+  appendCreativeOverlays(form, draft.overlays);
+  return form;
+}
+
+export async function fetchCreativeEditor(id: number): Promise<InvitationsApiResponse<CreativeEditorSeed>> {
+  return request('تعذّر فتح المحرّر.', () => api.get(`/v1/invitations/creatives/${id}/editor`, skipHandler as any));
+}
+
+export async function previewPersonalCreative(id: number, draft: PersonalCreativeDraft): Promise<InvitationsApiResponse<{ design: string }>> {
+  const form = new FormData();
+  form.append('fields', JSON.stringify(draft.fields));
+  form.append('revision', draft.revision);
+  appendCreativeOverlays(form, draft.overlays);
+  return request('تعذّر تطبيق تعديلات الدعوة.', () => apiUpload(`/v1/invitations/creatives/${id}/editor`, form, 30000));
 }
 
 export async function previewCreativeUpload(artwork: CreativeUploadImage, fields: CreativeUploadField[], overlays?: CreativeUploadOverlay[]): Promise<

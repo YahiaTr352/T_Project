@@ -2,7 +2,7 @@ import type { InvitationPalette } from '@/components/invitations/invitationTheme
 import { ThemedText } from '@/components/themed-text';
 import type { ArtworkTextFormat } from './ArtworkCanvasText';
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 const toolInfo = {
@@ -98,10 +98,31 @@ interface DockProps {
   disabled?: boolean;
   scrollEnabled?: boolean;
   onSelect: (tool?: ArtworkEditorTool) => void;
+  actions?: ReactNode;
   children?: ReactNode;
 }
 
-export function ArtworkEditorDock({ tools, active, palette, bottomInset, disabled, scrollEnabled = true, onSelect, children }: DockProps) {
+export function ArtworkEditorAction({ label, accessibilityLabel = label, icon, palette, disabled, expanded, onPress }: {
+  label: string;
+  accessibilityLabel?: string;
+  icon: ComponentProps<typeof Ionicons>['name'];
+  palette: InvitationPalette;
+  disabled?: boolean;
+  expanded?: boolean;
+  onPress: () => void;
+}) {
+  const color = expanded ? palette.pillText : disabled ? palette.muted : palette.textSecondary;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled, expanded }}
+      disabled={disabled} onPress={onPress}
+      style={[styles.tool, styles.compactTool, expanded && { backgroundColor: palette.pillBg }]}>
+      <Ionicons name={icon} size={21} color={color} />
+      <ThemedText style={[styles.toolLabel, { color }]}>{label}</ThemedText>
+    </Pressable>
+  );
+}
+
+export function ArtworkEditorDock({ tools, active, palette, bottomInset, disabled, scrollEnabled = true, onSelect, actions, children }: DockProps) {
   const { height } = useWindowDimensions();
   const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
   useEffect(() => {
@@ -132,8 +153,9 @@ export function ArtworkEditorDock({ tools, active, palette, bottomInset, disable
         </View>
       ) : null}
       {!active || !keyboardVisible ? (
-        <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
+        <ScrollView testID="artwork-editor-toolbar" horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
           bounces={false} style={styles.toolbar} contentContainerStyle={styles.tools}>
+          {actions}
           {tools.map((tool) => {
             const { title, label, icon } = toolInfo[tool];
             const selected = tool === active;
@@ -142,7 +164,7 @@ export function ArtworkEditorDock({ tools, active, palette, bottomInset, disable
               <Pressable key={tool} accessibilityRole="tab" accessibilityLabel={title}
                 accessibilityState={{ selected, disabled }} disabled={disabled}
                 onPress={() => open(selected ? undefined : tool)}
-                style={[styles.tool, { backgroundColor: selected ? palette.pillBg : 'transparent' }]}>
+                style={[styles.tool, actions ? styles.compactTool : undefined, { backgroundColor: selected ? palette.pillBg : 'transparent' }]}>
                 <Ionicons name={icon} size={21} color={color} />
                 <ThemedText style={[styles.toolLabel, { color }]}>{label}</ThemedText>
               </Pressable>
@@ -171,5 +193,6 @@ const styles = StyleSheet.create({
   toolbar: { direction: 'rtl', flexGrow: 0 },
   tools: { flexGrow: 1, justifyContent: 'space-evenly', paddingHorizontal: 8, paddingTop: 5, gap: 3 },
   tool: { minWidth: 56, minHeight: 53, borderRadius: 12, paddingHorizontal: 6, paddingVertical: 4, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  compactTool: { minWidth: 44, paddingHorizontal: 3 },
   toolLabel: { textAlign: 'center', fontFamily: 'Tajawal-Bold', fontSize: 13, lineHeight: 19 },
 });

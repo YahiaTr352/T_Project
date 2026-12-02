@@ -3,6 +3,7 @@ import { getInvitationPalette } from '@/components/invitations/invitationTheme';
 import { ThemedText } from '@/components/themed-text';
 import type { ThemeColors } from '@/constants/theme';
 import type { CreativeTextStyle, CreativeUploadField, CreativeUploadOverlay } from '@/lib/api/invitations';
+import { creativeArtworkSource } from '@/lib/api/invitations';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -24,7 +25,7 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArtworkCanvasInput, ArtworkCanvasText, useArtworkStylePreview } from './ArtworkCanvasText';
-import { ArtworkEditorDock, ArtworkEditorHeader, ArtworkFieldChip, ArtworkTypographyOptions, artworkEditorTools, type ArtworkEditorTool } from './ArtworkEditorDock';
+import { ArtworkEditorAction, ArtworkEditorDock, ArtworkEditorHeader, ArtworkFieldChip, ArtworkTypographyOptions, artworkEditorTools, type ArtworkEditorTool } from './ArtworkEditorDock';
 import { ArtworkFontSizeControl } from './ArtworkFontSizeControl';
 import { CreativeColorPicker } from './CreativeColorPicker';
 import { growArtworkField, type ArtworkRegion } from './artworkFieldSize';
@@ -35,7 +36,7 @@ type Point = Pick<Region, 'x' | 'y'>;
 type FieldDrag = { field: CreativeUploadField; origin: Point; resize: boolean; region: Region; stageWidth: number; stageHeight: number };
 type DragPreview = { id: number; region: Region };
 type Preview = { design: string; proof: string };
-type EditorOverlay = CreativeUploadOverlay & { id: number };
+export type EditorOverlay = CreativeUploadOverlay & { id: number };
 type OverlayPosition = Pick<EditorOverlay, 'id' | 'x' | 'y' | 'size'>;
 type OverlayDrag = {
   position: EditorOverlay;
@@ -49,6 +50,7 @@ export type PreparedCreativeUpload = Preview & { fields: CreativeUploadField[]; 
 
 const maxFields = 12;
 const maxImages = 6;
+const imageOutlineColor = '#2563eb';
 const defaultFieldRegion = { x: 32, y: 44, width: 36, height: 12 };
 const selectionToolbarWidth = 166;
 const selectionToolbarHeight = 44;
@@ -139,14 +141,15 @@ function MovingField({ field, preview, stylePreview, sizeBaseline, neighbours, c
 
 interface Props {
   imageUri: string;
-  initial?: PreparedCreativeUpload;
+  initial?: Pick<PreparedCreativeUpload, 'fields' | 'overlays'> & Partial<Preview>;
+  personal?: boolean;
   colors: ThemeColors;
   onClose: () => void;
   onApply: (prepared?: PreparedCreativeUpload) => void;
   renderPreview: (fields: CreativeUploadField[], overlays?: EditorOverlay[]) => Promise<Preview>;
 }
 
-export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApply, renderPreview }: Props) {
+export function CreativeUploadEditor({ imageUri, initial, personal = false, colors, onClose, onApply, renderPreview }: Props) {
   const insets = useSafeAreaInsets();
   const { openImage, closeImage, isImageOpen, imageViewer } = useInvitationImagePreview(true);
   const isDark = useColorScheme() === 'dark';
@@ -159,11 +162,13 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
   const [pickingImage, setPickingImage] = useState(false);
   const [draggingOverlay, setDraggingOverlay] = useState(false);
   const [selected, setSelected] = useState<number>();
+  const [openMenu, setOpenMenu] = useState<'add' | 'elements'>();
   const [tool, setTool] = useState<ArtworkEditorTool>();
   const [sizeBaseline, setSizeBaseline] = useState<CreativeUploadField>();
   const [target, setTarget] = useState<number>();
   const [drawing, setDrawing] = useState(false);
-  const [preview, setPreview] = useState(initial);
+  const [preview, setPreview] = useState<PreparedCreativeUpload | undefined>(() =>
+    initial?.design && initial.proof ? { ...initial, design: initial.design, proof: initial.proof } : undefined);
   const [draggedId, setDraggedId] = useState<number>();
   const [adjustingStyle, setAdjustingStyle] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -198,7 +203,8 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
   const neighbours = current ? fields.filter(({ id }) => id !== selected)
     .map(({ x, y, width, height }) => ({ x, y, width, height })) : [];
   const editingFieldCenter = current && tool === 'text' ? current.y + current.height / 2 : undefined;
-  const { width, height, scrollRef, scrollEnabled, onLayout, holdScale, releaseScale } = useArtworkCanvasViewport(dimensions, editingFieldCenter);
+  const { width, height, scrollRef, scrollEnabled, onLayout, holdScale, releaseScale, revealPosition } =
+    useArtworkCanvasViewport(dimensions, editingFieldCenter);
   useEffect(() => {
     if (!draggingOverlay) overlayPreview.set(null);
   }, [draggingOverlay, overlayPreview]);
@@ -210,7 +216,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
     return () => hide.remove();
   }, [releaseScale]);
   const artworkImage = useMemo(() => (
-    <Image source={{ uri: imageUri }} accessibilityLabel="صورة التصميم الأصلية" style={StyleSheet.absoluteFill}
+    <Image source={personal ? creativeArtworkSource(imageUri) : { uri: imageUri }} accessibilityLabel="صورة التصميم الأصلية" style={StyleSheet.absoluteFill}
       contentFit="contain" transition={0}
       onLoad={({ source }) => {
         const { width, height } = source;
@@ -220,11 +226,15 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
         }
       }}
       onError={() => setSourceError(true)} />
-  ), [imageUri]);
+  ), [imageUri, personal]);
   const shortSide = dimensions ? Math.min(dimensions.width, dimensions.height) : 100;
   const interactionLocked = busy || pickingImage;
+  const elementPickerDisabled = target !== undefined || interactionLocked || draggingOverlay || draggedId !== undefined;
+  const canAddField = Boolean(dimensions) && !sourceError && fields.length < maxFields;
+  const canAddImage = Boolean(dimensions) && !sourceError && overlays.length < maxImages;
+  const addDisabled = elementPickerDisabled || (!canAddField && !canAddImage);
   const canSave = !interactionLocked && target === undefined && draggedId === undefined && !draggingOverlay && !adjustingStyle
-    && ((!fields.length && !overlays.length) || Boolean(dimensions && !sourceError));
+    && ((!personal && !fields.length && !overlays.length) || Boolean(dimensions && !sourceError));
 
   const changeOverlays = (updated: EditorOverlay[]) => {
     setOverlays(updated);
@@ -247,7 +257,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
         return;
       }
       if (replacement) {
-        changeOverlay({ ...replacement, image });
+        changeOverlay({ ...replacement, image, source: undefined });
         selectImage(replacement.id);
       } else {
         const id = nextOverlayId.current++;
@@ -290,6 +300,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
 
   const stopDrawing = () => { start.current = null; setDrawing(false); };
   const selectTool = (next?: ArtworkEditorTool) => {
+    if (next) setOpenMenu(undefined);
     if (next === 'text') {
       holdScale();
     } else if (tool === 'text') {
@@ -311,6 +322,12 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
     if (selected !== id && tool) selectTool();
     setSelectedOverlay(undefined);
     setSelected(id);
+  };
+
+  const revealElement = (centerPercent: number) => {
+    if (tool) selectTool();
+    setOpenMenu(undefined);
+    revealPosition(centerPercent, true);
   };
 
   const finishOverlayDrag = () => {
@@ -395,7 +412,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
       return;
     }
     Keyboard.dismiss();
-    if (preview || (!fields.length && !overlays.length)) return onApply(preview);
+    if (preview || (!personal && !fields.length && !overlays.length)) return onApply(preview);
     saving.current = true;
     setBusy(true);
     setError(undefined);
@@ -502,9 +519,81 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
     </View>
   ) : null;
 
+  const menuPopup = openMenu ? (
+    <View testID="creative-editor-popup" style={[styles.menuPopup, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      {openMenu === 'add' ? (
+        <View style={[styles.actionButtons, styles.wrapActions]}>
+          <ArtworkFieldChip label="إضافة حقل" palette={palette} disabled={elementPickerDisabled || !canAddField}
+            onPress={() => { setOpenMenu(undefined); addField(); }} />
+          <ArtworkFieldChip label="إضافة صورة" palette={palette} disabled={elementPickerDisabled || !canAddImage}
+            onPress={() => { setOpenMenu(undefined); void chooseOverlay(); }} />
+        </View>
+      ) : (
+        <ScrollView horizontal keyboardShouldPersistTaps="handled"
+          style={styles.actionScroll} contentContainerStyle={styles.actionButtons}>
+          {fields.map((field) => (
+            <ArtworkFieldChip key={field.id} label={field.label || `حقل ${field.id}`} palette={palette} active={selected === field.id}
+              disabled={elementPickerDisabled}
+              onPress={() => {
+                revealElement(field.y + field.height / 2);
+                selectField(field.id);
+              }} />
+          ))}
+          {overlays.map((overlay) => (
+            <ArtworkFieldChip key={`image-${overlay.id}`} label={`صورة ${overlay.id}`} palette={palette} active={selectedOverlay === overlay.id}
+              disabled={elementPickerDisabled}
+              onPress={() => {
+                const side = Math.min(width, height) * overlay.size / 100;
+                const center = (height - side) * overlay.y / 100 + side / 2;
+                revealElement(center * 100 / height);
+                selectImage(overlay.id);
+              }} />
+          ))}
+          {!fields.length && !overlays.length ? (
+            <ThemedText style={[styles.text, { color: palette.textSecondary }]}>ما في حقول أو صور مضافة.</ThemedText>
+          ) : null}
+        </ScrollView>
+      )}
+    </View>
+  ) : null;
+
+  const dockActions = (
+    <>
+      {target === undefined ? (
+        <ArtworkEditorAction label="إضافة" icon="add" palette={palette} expanded={openMenu === 'add'} disabled={addDisabled}
+          onPress={() => {
+            selectTool();
+            setOpenMenu((menu) => menu === 'add' ? undefined : 'add');
+          }} />
+      ) : (
+        <ArtworkEditorAction label="إلغاء التحديد" icon="close" palette={palette}
+          onPress={() => { setDrawing(false); setTarget(undefined); }} />
+      )}
+      <ArtworkEditorAction label="العناصر" accessibilityLabel="المتغيّرات والصور المضافة" icon="layers-outline"
+        palette={palette} expanded={openMenu === 'elements'} disabled={elementPickerDisabled}
+        onPress={() => {
+          selectTool();
+          setOpenMenu((menu) => menu === 'elements' ? undefined : 'elements');
+        }} />
+    </>
+  );
+
+  const imageActions = currentOverlay && target === undefined ? (
+    <View style={[styles.actionButtons, styles.wrapActions, styles.imageActions]}>
+      <ArtworkFieldChip label="استبدال الصورة" palette={palette} disabled={elementPickerDisabled}
+        onPress={() => void chooseOverlay(currentOverlay)} />
+      <ArtworkFieldChip label="إزالة الصورة المحددة" palette={palette} disabled={elementPickerDisabled}
+        onPress={() => {
+          changeOverlays(overlays.filter((overlay) => overlay.id !== currentOverlay.id));
+          setSelectedOverlay(undefined);
+        }} />
+    </View>
+  ) : null;
+
   return (
     <Modal visible animationType="slide" onRequestClose={() => {
       if (isImageOpen) closeImage();
+      else if (openMenu) setOpenMenu(undefined);
       else if (tool) selectTool();
       else if (!saving.current) onClose();
     }}>
@@ -512,33 +601,15 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
         testID="creative-upload-editor"
         style={[styles.page, { backgroundColor: palette.bgGradient[0], paddingTop: Math.max(10, insets.top) }]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ArtworkEditorHeader saveLabel={overlays.length ? 'حفظ التصميم' : 'حفظ المتغيّرات'} palette={palette}
+        <ArtworkEditorHeader saveLabel={personal ? 'تطبيق التعديلات' : overlays.length ? 'حفظ التصميم' : 'حفظ المتغيّرات'} palette={palette}
           disabled={!canSave} saving={busy} onClose={onClose} onSave={() => void save()} />
         <View style={[styles.workspace, { backgroundColor: palette.surfaceAlt }]}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-            style={styles.actionScroll} contentContainerStyle={styles.workspaceActions}>
-            {target === undefined
-              ? <ArtworkFieldChip label="إضافة حقل" palette={palette} onPress={addField}
-                  disabled={!dimensions || sourceError || fields.length >= maxFields || interactionLocked} />
-              : <ArtworkFieldChip label="إلغاء التحديد" palette={palette} active
-                  onPress={() => { setDrawing(false); setTarget(undefined); }} />}
-            {target === undefined ? (
-              <ArtworkFieldChip label="إضافة صورة" palette={palette}
-                disabled={!dimensions || sourceError || interactionLocked || draggingOverlay || overlays.length >= maxImages}
-                onPress={() => void chooseOverlay()} />
-            ) : null}
-            {currentOverlay && target === undefined ? (
-              <>
-                <ArtworkFieldChip label="استبدال الصورة" palette={palette} disabled={interactionLocked || draggingOverlay}
-                  onPress={() => void chooseOverlay(currentOverlay)} />
-                <ArtworkFieldChip label="إزالة الصورة المحددة" palette={palette} disabled={interactionLocked || draggingOverlay}
-                  onPress={() => {
-                    changeOverlays(overlays.filter((overlay) => overlay.id !== currentOverlay.id));
-                    setSelectedOverlay(undefined);
-                  }} />
-              </>
-            ) : null}
-          </ScrollView>
+          {(fields.length > 0 || overlays.length > 0) ? (
+            <View style={styles.elementLegend}>
+              {fields.length > 0 ? <ThemedText style={[styles.actionText, { color: palette.primary }]}>حقول الكتابة</ThemedText> : null}
+              {overlays.length > 0 ? <ThemedText style={[styles.actionText, { color: imageOutlineColor }]}>الصور المضافة</ThemedText> : null}
+            </View>
+          ) : null}
           {target !== undefined ? (
             <ThemedText accessibilityLiveRegion="polite" style={[styles.text, { color: palette.primary }]}>
               اضغط على الموقع أو اسحب لتحديد مساحة الحقل.
@@ -579,7 +650,8 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
               ) : null}
               {overlays.map((overlay) => (
                 <MovingOverlay key={overlay.id} overlay={overlay} preview={overlayPreview} width={width} height={height} pointerEvents="none">
-                  <Image source={{ uri: overlay.image.uri }} accessibilityLabel={`الصورة المضافة ${overlay.id}`} contentFit="contain"
+                  <Image source={overlay.source === undefined ? { uri: overlay.image.uri } : creativeArtworkSource(overlay.image.uri)}
+                    accessibilityLabel={`الصورة المضافة ${overlay.id}`} contentFit="contain"
                     style={StyleSheet.absoluteFill} />
                 </MovingOverlay>
               ))}
@@ -587,9 +659,8 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
                 <MovingOverlay key={overlay.id} overlay={overlay} preview={overlayPreview} width={width} height={height}
                   pointerEvents={target === undefined ? 'box-none' : 'none'}
                   style={selectedOverlay === overlay.id ? styles.selectedMarker : undefined}>
-                  {selectedOverlay === overlay.id ? (
-                    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.overlayOutline, { borderColor: palette.primary }]} />
-                  ) : null}
+                  <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.overlayOutline,
+                    selectedOverlay !== overlay.id && styles.inactiveOutline, { borderColor: imageOutlineColor }]} />
                   <View testID={`creative-upload-overlay-move-${overlay.id}`} style={StyleSheet.absoluteFill}
                     accessible accessibilityLabel={`تحريك الصورة المضافة ${overlay.id}`}
                     accessibilityActions={[
@@ -617,7 +688,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
                         changeOverlay(moveOverlay({ position: overlay, width, height, resize: true }, step, step));
                       }}
                       {...overlayHandlers(overlay, true)}>
-                      <View pointerEvents="none" style={[styles.resizeDot, { backgroundColor: palette.primary }]} />
+                      <View pointerEvents="none" style={[styles.resizeDot, { backgroundColor: imageOutlineColor }]} />
                     </View>
                   ) : null}
                 </MovingOverlay>
@@ -646,7 +717,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
                       accessibilityState={editing ? undefined : { selected: active }}
                       onAccessibilityTap={editing ? undefined : () => tapField(field)}
                       {...dragHandlers(field)}
-                      style={[styles.marker, active && styles.selectedMarker, { borderColor: active ? palette.primary : 'transparent' }]}>
+                      style={[styles.marker, active ? styles.selectedMarker : styles.inactiveOutline, { borderColor: palette.primary }]}>
                       {active && target === undefined && !editing ? (
                         <View
                           {...dragHandlers(field, true)}
@@ -683,11 +754,13 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
           {!selectionToolbarInCanvas && showSelectionActions ? (
             selectionActions ?? <View style={{ height: selectionToolbarHeight }} />
           ) : null}
+          {imageActions}
           {sourceError || error ? (
             <ThemedText accessibilityLiveRegion="polite" style={[styles.text, { color: palette.dangerText }]}>
               {error || 'تعذّر فتح صورة التصميم.'}
             </ThemedText>
           ) : null}
+          {menuPopup}
         </View>
         {tool !== 'text' && <ArtworkEditorDock
           tools={artworkEditorTools}
@@ -696,6 +769,7 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
           bottomInset={insets.bottom}
           disabled={!current || !dimensions || sourceError || target !== undefined || interactionLocked}
           scrollEnabled={tool !== 'color' || !adjustingStyle}
+          actions={dockActions}
           onSelect={selectTool}>
           {current && (tool === 'font' || tool === 'format') ? (
             <ArtworkTypographyOptions tool={tool} field={current} palette={palette} disabled={interactionLocked} onChange={update} />
@@ -733,10 +807,16 @@ export function CreativeUploadEditor({ imageUri, initial, colors, onClose, onApp
 const styles = StyleSheet.create({
   page: { flex: 1, direction: 'rtl' },
   workspace: { flex: 1, minHeight: 0, paddingHorizontal: 16, paddingVertical: 8, gap: 6 },
-  workspaceActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  menuPopup: { position: 'absolute', start: 12, end: 12, bottom: 6, padding: 8, borderWidth: 1, borderRadius: 14,
+    zIndex: 2, elevation: 5, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
+  actionButtons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  wrapActions: { flexWrap: 'wrap' },
   actionScroll: { flexGrow: 0 },
+  imageActions: { justifyContent: 'center' },
   overlayMarker: { position: 'absolute' },
   overlayOutline: { borderWidth: 1 },
+  inactiveOutline: { borderStyle: 'dashed' },
+  elementLegend: { flexDirection: 'row', gap: 12 },
   text: { fontFamily: 'Tajawal-Medium', fontSize: 14, lineHeight: 21, textAlign: arabicTextAlign, writingDirection: 'rtl' },
   canvas: { flex: 1, minHeight: 0 },
   canvasContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center' },

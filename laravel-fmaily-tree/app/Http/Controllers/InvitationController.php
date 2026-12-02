@@ -12,7 +12,6 @@ use App\Models\Person;
 use App\Services\Invitations\CreativeArtworkReview;
 use App\Services\Invitations\CreativeImageOverlay;
 use App\Services\Invitations\CreativeTemplateService;
-use App\Services\Invitations\CreativeTextLayout;
 use App\Services\Invitations\CreativeSvgArtwork;
 use App\Services\Invitations\InvitationDispatchService;
 use App\Services\Invitations\InvitationGroupService;
@@ -150,8 +149,7 @@ class InvitationController extends Controller
     private function personalCreative(int $id): CreativeTemplate
     {
         $creative = CreativeTemplate::visibleInPicker()->forEditablePicker()->findOrFail($id);
-        abort_if($creative->designMode() === CreativeTemplate::MODE_SVG || ! $creative->editorImagePath()
-            || filter_var($creative->editorImagePath(), FILTER_VALIDATE_URL), 404);
+        abort_unless($creative->canUsePersonalEditor(), 404);
 
         return $creative;
     }
@@ -159,29 +157,12 @@ class InvitationController extends Controller
     public function personalCreativeEditor(int $id): JsonResponse
     {
         $creative = $this->personalCreative($id);
-        $fields = $creative->editorTextFields();
-        $legacyText = false;
-        if (! $fields && $creative->design_mode === CreativeTemplate::MODE_OVERLAY) {
-            $definition = CreativeTextLayout::editableFields($creative->invitation_type)[0] ?? null;
-            if ($definition && mb_strlen($definition['sample']) <= 255) {
-                $layout = CreativeTextLayout::messageLayout($creative->invitation_type, $creative->text_layout)['message'];
-                unset($layout['inline'], $layout['italic'], $layout['underline']);
-                $fields['creative_text_1'] = $layout + [
-                    'label' => $definition['label'], 'text' => $definition['sample'],
-                    'fontFamily' => 'amiri', 'color' => '#ffffff', 'alignment' => 'center', 'bold' => true,
-                ];
-                $legacyText = true;
-            }
-        }
 
         return response()->json([
             'revision' => $creative->editRevision(),
             'source' => route('invitations.creatives.editor-image', $id, absolute: false),
             'action' => route('invitations.creatives.editor.preview', $id, absolute: false),
-            'fields' => $fields,
-            'legacyText' => $legacyText,
-            'images' => $creative->editorImageLayers(),
-        ], headers: ['Cache-Control' => 'private, no-store']);
+        ] + $creative->personalEditorContent(), headers: ['Cache-Control' => 'private, no-store']);
     }
 
     public function personalCreativeImage(int $id): \Symfony\Component\HttpFoundation\StreamedResponse
@@ -209,11 +190,6 @@ class InvitationController extends Controller
         }
     }
 
-    private const PERSONAL_ARTWORK_RULES = [
-        'creative_id' => 'required_with:personal_fields|nullable|integer',
-        'personal_fields' => 'required_with:personal_revision|nullable|string|json|max:30000',
-        'personal_revision' => 'required_with:personal_fields|nullable|string|regex:/^[a-f0-9]{64}$/',
-    ];
 
     public function submitCreative(Request $request, CreativeSvgArtwork $svg, CreativeArtworkReview $review): RedirectResponse|JsonResponse
     {
@@ -276,7 +252,7 @@ class InvitationController extends Controller
         /** @var Person $person */
         $person = $request->attributes->get('identity_person');
 
-        $validated = $request->validate(self::PERSONAL_ARTWORK_RULES + [
+        $validated = $request->validate(CreativeArtworkReview::PERSONAL_RULES + [
             'channels' => 'required|array|min:1',
             'channels.*' => 'in:whatsapp,push',
             'recipient_type' => 'required|in:persons,group,external',
@@ -569,7 +545,7 @@ class InvitationController extends Controller
         /** @var Person $person */
         $person = $request->attributes->get('identity_person');
 
-        $validated = $request->validate(self::PERSONAL_ARTWORK_RULES + [
+        $validated = $request->validate(CreativeArtworkReview::PERSONAL_RULES + [
             'body' => 'nullable|string',
             'template_key' => 'nullable|string',
             'template_vars' => 'nullable|array',

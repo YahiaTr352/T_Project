@@ -89,7 +89,9 @@ export function DesignSection({
               style={[styles.miniBadgeOk, { backgroundColor: palette.pillBg, borderWidth: 1, borderColor: palette.pillBorder, paddingVertical: 9 }]}>
               <Ionicons name="pencil-outline" size={15} color={palette.pillText} />
               <ThemedText style={[styles.miniBadgeOkText, { color: palette.pillText }]}>
-                {artworkEdited ? 'مراجعة تعديل الكتابة' : 'تعديل كتابة القالب'}
+                {selectedCreative.layer_editor_available
+                  ? (artworkEdited ? 'مراجعة تعديلات القالب' : 'تعديل القالب')
+                  : (artworkEdited ? 'مراجعة تعديل الكتابة' : 'تعديل كتابة القالب')}
               </ThemedText>
             </TouchableOpacity>
           ) : null}

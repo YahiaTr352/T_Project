@@ -100,7 +100,15 @@ test('previews variable edits immediately and prepares the final design when sav
   fireEvent(screen.getByLabelText('صورة التصميم الأصلية'), 'load', { source: { width: 800, height: 600 } });
   const stage = screen.getByTestId('creative-upload-stage');
   const { width, height } = StyleSheet.flatten(stage.props.style);
-  fireEvent.press(screen.getByRole('button', { name: 'إضافة حقل' }));
+  const toolbar = within(screen.getByTestId('artwork-editor-toolbar'));
+  expect(toolbar.getByRole('tab', { name: 'حجم الخط' })).toBeOnTheScreen();
+  expect(screen.queryByTestId('creative-editor-popup')).toBeNull();
+  fireEvent.press(toolbar.getByRole('button', { name: 'إضافة' }));
+  const popup = screen.getByTestId('creative-editor-popup');
+  expect(popup).toHaveStyle({ position: 'absolute' });
+  expect(within(popup).getByRole('button', { name: 'إضافة صورة' })).toBeEnabled();
+  fireEvent.press(within(popup).getByRole('button', { name: 'إضافة حقل' }));
+  expect(screen.queryByTestId('creative-editor-popup')).toBeNull();
   const selectedField = () => screen.getByTestId('creative-upload-field-1');
   expect(selectedField()).toHaveStyle({ left: '32%', top: '44%', width: '36%', height: '12%' });
   expect(selectedField()).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
@@ -211,9 +219,13 @@ test('replaces the selected image in place and removes only the selected image, 
   fireEvent(screen.getByLabelText('صورة التصميم الأصلية'), 'load', { source: { width: 800, height: 400 } });
   fireEvent(screen.getByTestId('creative-upload-viewport'), 'layout', { nativeEvent: { layout: { width: 400, height: 200 } } });
   expect(screen.queryByRole('button', { name: 'استبدال الصورة' })).toBeNull();
-  fireEvent.press(screen.getByRole('button', { name: 'إضافة صورة' }));
+  const addImage = () => {
+    fireEvent.press(screen.getByRole('button', { name: 'إضافة' }));
+    fireEvent.press(screen.getByRole('button', { name: 'إضافة صورة' }));
+  };
+  addImage();
   expect(await screen.findByLabelText('الصورة المضافة 1')).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole('button', { name: 'إضافة صورة' }));
+  addImage();
   expect(await screen.findByLabelText('الصورة المضافة 2')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'صورة 1' })).toBeNull();
   const move = screen.getByTestId('creative-upload-overlay-move-1');
@@ -229,7 +241,7 @@ test('replaces the selected image in place and removes only the selected image, 
   jest.mocked(launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [replacement] });
   fireEvent.press(screen.getByRole('button', { name: 'استبدال الصورة' }));
   await waitFor(() => expect(screen.getByLabelText('الصورة المضافة 1')).toHaveProp('source', { uri: replacement.uri }));
-  fireEvent.press(screen.getByRole('button', { name: 'إضافة صورة' }));
+  addImage();
   expect(await screen.findByLabelText('الصورة المضافة 3')).toBeOnTheScreen();
   fireEvent.press(screen.getByRole('button', { name: 'إزالة الصورة المحددة' }));
   expect(screen.queryByLabelText('الصورة المضافة 3')).toBeNull();
@@ -244,6 +256,50 @@ test('replaces the selected image in place and removes only the selected image, 
     design: 'data:image/png;base64,overlay', proof: 'overlay-proof', fields: [], overlays,
   }));
   expect(renderPreview).toHaveBeenCalledWith([], overlays);
+});
+
+test('marks saved text and images and selects a saved image in the personal editor', async () => {
+  const renderPreview = jest.fn(async () => ({ design: 'data:image/png;base64,personal', proof: 'revision' }));
+  const onApply = jest.fn();
+  const field = {
+    id: 1, label: 'الاسم', text: 'أحمد', x: 0, y: 0, width: 30, height: 10,
+    fontSize: 4, fontFamily: 'tajawal' as const, color: '#ffffff', bold: false, alignment: 'center' as const,
+  };
+  const overlay = { id: 1, source: 0, image: { uri: 'https://backend.test/storage/creative-templates/layers/logo.png' },
+    x: 50, y: 50, size: 30 };
+  render(<CreativeUploadEditor personal imageUri="https://backend.test/storage/creative-templates/base.png" colors={Colors.light}
+    onClose={jest.fn()} onApply={onApply} renderPreview={renderPreview} initial={{ fields: [field], overlays: [overlay] }} />);
+  fireEvent(screen.getByLabelText('صورة التصميم الأصلية'), 'load', { source: { width: 800, height: 400 } });
+  fireEvent(screen.getByTestId('creative-upload-viewport'), 'layout', { nativeEvent: { layout: { width: 400, height: 200 } } });
+  expect(screen.getByText('حقول الكتابة')).toBeOnTheScreen();
+  expect(screen.getByText('الصور المضافة')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'استبدال الصورة' })).toBeNull();
+  const dock = () => within(screen.getByTestId('artwork-editor-toolbar'));
+  const elements = () => dock().getByRole('button', { name: 'المتغيّرات والصور المضافة' });
+  expect(elements()).toHaveProp('accessibilityState', { expanded: false, disabled: false });
+  expect(screen.queryByRole('button', { name: 'صورة 1' })).toBeNull();
+  fireEvent.press(dock().getByRole('button', { name: 'إضافة' }));
+  fireEvent.press(elements());
+  expect(screen.queryByRole('button', { name: 'إضافة صورة' })).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'الاسم' }));
+  expect(screen.getByTestId('creative-upload-field-1')).toHaveProp('accessibilityState', { selected: true });
+  fireEvent.press(elements());
+  fireEvent.press(screen.getByRole('button', { name: 'صورة 1' }));
+  expect(screen.getByTestId('creative-upload-field-1')).toHaveProp('accessibilityState', { selected: false });
+  expect(screen.getByTestId('creative-upload-overlay-resize-1')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'استبدال الصورة' })).toBeEnabled();
+  expect(elements()).toHaveProp('accessibilityState', { expanded: false, disabled: false });
+  const move = screen.getByTestId('creative-upload-overlay-move-1');
+  fireEvent(move, 'responderGrant', { nativeEvent: { pageX: 195, pageY: 100 } });
+  fireEvent(move, 'responderMove', { nativeEvent: { pageX: 215, pageY: 110 } });
+  fireEvent(move, 'responderRelease');
+  expect(screen.getByRole('button', { name: 'استبدال الصورة' })).toBeEnabled();
+  expect(screen.getByTestId('creative-upload-overlay-resize-1')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'تطبيق التعديلات' }));
+  await waitFor(() => expect(onApply).toHaveBeenCalled());
+  expect(renderPreview).toHaveBeenCalledWith([field], [{
+    ...overlay, x: expect.closeTo(190 / 340 * 100), y: expect.closeTo(80 / 140 * 100),
+  }]);
 });
 
 test('keeps the artwork at the same scale when the keyboard takes space from the inline editor', () => {
