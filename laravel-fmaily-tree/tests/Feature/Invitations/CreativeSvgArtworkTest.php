@@ -365,7 +365,8 @@ class CreativeSvgArtworkTest extends TestCase
             ->assertSee('المتغيّرات والصور المضافة')
             ->assertSeeInOrder([
                 '<div class="creative-editor-toolbar"', 'id="creativeZoom"', 'class="creative-editor-actions"',
-                'id="creativeAddToggle"', 'id="creativeElementToggle"', 'id="creativeCanvasScroll"', '<aside class="creative-editor-inspector"',
+                'id="creativeAddToggle"', 'id="creativeElementToggle"', 'class="creative-editor-legend"',
+                'id="creativeCanvasScroll"', '<aside class="creative-editor-inspector"',
             ], false)
             ->assertSee('aria-controls="creativeAddPanel" aria-expanded="false"', false)
             ->assertSee('id="creativeAddPanel" class="creative-editor-popup" hidden', false)
@@ -448,7 +449,7 @@ class CreativeSvgArtworkTest extends TestCase
         $this->identity($sender);
         $editor = "/invitations/creatives/{$id}/editor";
         $this->get('/invitations/send')->assertOk()->assertSee('data-personal-editor="'.$editor.'"', false)
-            ->assertSee('id="personalCreativeDialog"', false);
+            ->assertSeeInOrder(['id="personalCreativeDialog"', 'class="creative-editor-legend"', 'id="creativeCanvasScroll"'], false);
         $this->getJson($editor)->assertOk()->assertJsonPath('revision', $published->editRevision())
             ->assertJsonPath('images.0.position.x', 10)->assertJsonPath('fields.creative_text_1.text', 'دعوة خاصة');
         $personalFields = json_encode([array_replace($field, ['text' => 'دعوتي الشخصية']), $second]);

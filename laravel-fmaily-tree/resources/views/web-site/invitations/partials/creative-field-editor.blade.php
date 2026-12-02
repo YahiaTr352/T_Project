@@ -43,6 +43,10 @@
                         data-max-images="{{ \App\Services\Invitations\CreativeImageOverlay::MAX_IMAGES }}" hidden>
                 </div>
             </div>
+            <div class="creative-editor-legend">
+                <span class="creative-editor-legend-fields">حقول الكتابة</span>
+                <span class="creative-editor-legend-images">الصور المضافة</span>
+            </div>
             <div id="creativeCanvasScroll" class="creative-editor-scroll" dir="ltr">
                 <div id="creativeCanvasStage" class="creative-editor-stage" tabindex="0" aria-label="صورة التصميم">
                     <img id="creativeCanvasImage" alt="تصميم الدعوة" draggable="false">

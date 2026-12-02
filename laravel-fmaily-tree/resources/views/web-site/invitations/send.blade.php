@@ -13,6 +13,7 @@
     #personalCreativeDialog .inv-dialog-content { overflow: auto; }
     #personalCreativeDialog :is(.inv-dialog-header, .inv-dialog-footer) { flex-shrink: 0; }
     #personalCreativeDialog .inv-dialog-footer button { flex: 0 0 auto; }
+    #personalCreativeDialog .inv-dialog-footer [data-inv-close] { padding: .55rem .95rem; }
     .invitation-typed-text {
         font-family: 'Invitation Amiri', Amiri, serif;
         font-weight: 700;
